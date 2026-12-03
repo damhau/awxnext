@@ -2,111 +2,6 @@
 # dependencies waiting for a fixed release, which lapse once a fix is reported.
 # Entries expire and are then re-triaged. Delete an entry to force re-triage now.
 suppressions:
-- id: 18a5d40a3ec0
-  reason: 'secubot triage: false positive (high confidence, single pass). The code
-    is reachable in production. `providerFor` (internal/auth/oidc.go:100-116) is called
-    from the public SSO handlers `/sso/login/oidc/` and `/sso/complete/oidc/`, and
-    from bearer-JWT authentication (oidc.go:120-121, 165, 213, 279). The scanners
-    flagged two separate problems, and neither is exploitable as written.
-
-
-    (1) G402 InsecureSkipVerify: certificate checks are not turned off in the code.'
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
-- id: 1cda2046b33f
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    goroutine is reachable: it runs on the agent side whenever the control plane sends
-    a "work" message over the authenticated control WebSocket (`RunAgent` → `session`
-    → line 173–179). The `ctx` it could have used is not an HTTP request context,
-    though. It is the context of one control-connection session (`internal/agent/client.go:122`),
-    and that context is cancelled whenever the control '
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
-- id: 3e40e66e268a
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    code is in `table()` in cmd/awxbench/main.go. It is a local benchmarking CLI that
-    an operator runs by hand, e.g. `awxbench table awx=awx.json awxnext=awxnext.json`.
-    The path passed to os.ReadFile (line 90) is taken from the operator''s own command-line
-    argument (line 86), which they split as NAME=FILE. No network service, HTTP handler
-    or other untrusted party supplies this input. The pe'
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
-- id: 50d302a1084d
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    line runs in production: Broker.StartPod (internal/agent/k8s.go:267-268) calls
-    newKubeClient for container-group jobs, and exec.go:69-85 builds that request
-    when a job runs on a container group. But InsecureSkipVerify is only set when
-    the container group''s Kubernetes credential has verify_ssl explicitly set to
-    false (k8s.go:74-75). The credential type defaults verify_ssl to true (manag'
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
-- id: 6b88f7aa0c55
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    line runs in production: RunShim (the job-pod shim, started as `awxnext shim --url
-    ...` from internal/agent/k8s.go:179) and RunAgent both reach runUnit. But this
-    is not command injection. The command is fixed: runnercmd.Command builds `ansible-runner
-    worker --private-data-dir=...` (internal/runnercmd/runnercmd.go:61-81) and runs
-    it with exec.Command, which takes an argv list and does n'
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
-- id: 8ff533137a10
-  reason: 'secubot triage: false positive (high confidence, single pass). Production
-    code does reach the flagged line. `awxnext agent` (cmd/awxnext/main.go:293-308)
-    calls RunAgent, then session, then runUnit. `awxnext shim` (main.go:311-322) calls
-    RunShim, then runUnit. runUnit runs `exec.Command(args[0], args[1:]...)` at internal/agent/client.go:258.
-
-
-    An attacker cannot inject a command, though:
-
-    - **No shell.** exec.Command is called with a separate argument vector, so'
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
-- id: 95b036beb145
-  reason: 'secubot triage: false positive (high confidence, single pass). gosec G402
-    flags any InsecureSkipVerify field that isn''t a constant false. Here it is set
-    from `s.opts.skipVerify` (internal/auth/ldap.go:446). The LDAP dial path runs
-    during LDAP login, so the code is reachable in production. The flag defaults to
-    false, so certificates are verified by default. parseLDAPOptions starts from a
-    zero-value struct (ldap.go:264) and only sets skipVerify to true when the'
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
-- id: 9ea3c6ced6ef
-  reason: 'secubot triage: false positive (high confidence, single pass). This is
-    a false positive. Certificate checking can only be turned off by a deliberate,
-    documented setting, and it is on by default. The flagged line builds the HTTP
-    client that oidcCheck uses for the OIDC connection test. That test is served by
-    POST /api/v2/settings/connections/test/ (`connectionTest`, conntest.go:112-169),
-    so it is reachable in production. Several things keep it from being exploi'
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
-- id: b215eadd5f3e
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    line (internal/agent/client.go:53) does not hardcode InsecureSkipVerify=true.
-    It copies the operator-controlled field cfg.InsecureSkipVerify, which is documented
-    as "testing only" (client.go:47-48). The code is reached in production through
-    `awxnext agent` (cmd/awxnext/main.go:293-308 → agent.RunAgent → httpClient at
-    client.go:91) and `awxnext shim` (main.go:311-322 → RunShim → httpCli'
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
-- id: bcbba6170477
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    call is `os.ReadFile(args[1])` at cmd/awxnext/main.go:250. It sits in the `keys
-    import FILE` subcommand of the awxnext CLI. That subcommand is dispatched from
-    `os.Args[2:]` at main.go:87. The only taint source is the command-line argument
-    given by whoever runs the binary, an operator who already has local shell access
-    and the process''s filesystem permissions. Reading a file whose path '
-  expires: '2026-12-02'
-  created: '2026-11-02'
-  source: triage
 - id: 369e366b7f54
   reason: 'secubot triage: false positive (high confidence, single pass). The flagged
     code is reached in production, but only from the operator CLI subcommands `awxnext
@@ -649,4 +544,111 @@ suppressions:
     The cast still'
   expires: '2026-12-22'
   created: '2026-11-22'
+  source: triage
+- id: 18a5d40a3ec0
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line is reachable in production. providerFor (internal/auth/oidc.go:102-118) is
+    called from the public SSO handlers /sso/login/oidc/ and /sso/complete/oidc/ (oidc.go:122-123,
+    167, 218) and from AuthenticateJWT (oidc.go:307). However, InsecureSkipVerify
+    is not hardcoded. It is `!cfg.VerifySSL`, and cfg.VerifySSL comes from the runtime
+    setting SOCIAL_AUTH_OIDC_VERIFY_SSL (oidc.go:69). Th'
+  expires: '2027-01-02'
+  created: '2026-12-03'
+  source: triage
+- id: 1cda2046b33f
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    goroutine at internal/agent/client.go:177-181 is reachable in production. It runs
+    in the remote execution agent''s control-connection loop (RunAgent → session)
+    whenever the control plane sends a "work" message. It is not an HTTP request handler,
+    though. The context it could have used is the per-session websocket context. session()
+    derives that context at line 124 and cancels it whenever'
+  expires: '2027-01-02'
+  created: '2026-12-03'
+  source: triage
+- id: 3e40e66e268a
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    `os.ReadFile(file)` is in the `table` subcommand of `awxbench`, a benchmarking
+    CLI that operators run by hand. The `file` value comes from the operator''s own
+    command-line arguments, written as NAME=FILE (cmd/awxbench/main.go:93-98). Nothing
+    in the service passes data to it: no HTTP handler, message consumer or exported
+    API calls it. The only scripted use is the bench workflow, which ru'
+  expires: '2027-01-02'
+  created: '2026-12-03'
+  source: triage
+- id: 50d302a1084d
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line is reachable in production, but it is a deliberate, opt-in setting and not
+    a vulnerability. newKubeClient (internal/agent/k8s.go:67-101) is called from Broker.StartPod
+    (k8s.go:321). StartPod runs for job pods (internal/runners/ansible/exec.go:81-82)
+    and for event-connector pods (internal/resources/connector_runs.go:462-463). Both
+    callers build the KubeCredential from the container'
+  expires: '2027-01-02'
+  created: '2026-12-03'
+  source: triage
+- id: 6b88f7aa0c55
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line is reachable in production. The execution-node agent (RunAgent -> session
+    -> runUnit, internal/agent/client.go:83-184) and the job-pod shim (RunShim, :187)
+    both call runUnit. The sink itself is harmless, though. It does not build or run
+    a command from the data. The command is chosen by runnercmd.Command/Run from the
+    agent''s own config and the validated spec (:241-289), and it star'
+  expires: '2027-01-02'
+  created: '2026-12-03'
+  source: triage
+- id: 8ff533137a10
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    code at internal/agent/client.go:289 does run in production. RunAgent and RunShim
+    both call runUnit (client.go:178 and client.go:197). There, `args` comes from
+    one of three builders (client.go:277-284). In every case the program name args[0]
+    is either a constant or set by the operator:
+
+    - runnercmd.Command with runtime none/process: cfg.RunnerCommand, an operator
+    CLI/config value, or th'
+  expires: '2027-01-02'
+  created: '2026-12-03'
+  source: triage
+- id: 95b036beb145
+  reason: 'secubot triage: false positive (high confidence, single pass). This is
+    a false positive. The flagged line does run in production: LDAP login dials the
+    server through `dialURI` (internal/auth/ldap.go:431-467). But `InsecureSkipVerify`
+    is not hard-coded to true. It takes its value from `s.opts.skipVerify`, which
+    is false unless set otherwise (internal/auth/ldap.go:259, 264). It only becomes
+    true when an administrator explicitly sets `OPT_X_TLS_REQUIRE_CERT` to '
+  expires: '2027-01-02'
+  created: '2026-12-03'
+  source: triage
+- id: 9ea3c6ced6ef
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line is not a hardcoded `InsecureSkipVerify: true`. It sets `InsecureSkipVerify:
+    !verify` (conntest.go:347), where `verify` comes from the setting SOCIAL_AUTH_OIDC_VERIFY_SSL
+    (conntest.go:332).
+
+
+    Reachability: the code runs in production. `oidcCheck` is called from `connectionTest`
+    (conntest.go:156), which serves POST /api/v2/settings/connections/test/ (auth.go:146).
+
+
+    Exploitability: an'
+  expires: '2027-01-02'
+  created: '2026-12-03'
+  source: triage
+- id: b215eadd5f3e
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line is `tlsCfg := &tls.Config{InsecureSkipVerify: cfg.InsecureSkipVerify}` at
+    internal/agent/client.go:55. It is not hard-coded to true. Its value comes from
+    `Config.InsecureSkipVerify`, which the code documents as "testing only" (client.go:49-50).
+    Production code reaches it: `httpClient()` is called from `RunAgent` (client.go:93)
+    and `RunShim` (client.go:191), and the `awxnext agent`'
+  expires: '2027-01-02'
+  created: '2026-12-03'
+  source: triage
+- id: bcbba6170477
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    call, `os.ReadFile(args[1])` at cmd/awxnext/main.go:266, is in the `awxnext keys
+    import FILE` subcommand of the server binary''s CLI. `args` is `os.Args[2:]`,
+    passed in at main.go:92 from the switch on `os.Args[1]` at main.go:84. So the
+    "tainted" path is a command-line argument typed by the operator, who already has
+    the process''s filesystem permissions and the database/KMS configuration'
+  expires: '2027-01-02'
+  created: '2026-12-03'
   source: triage
