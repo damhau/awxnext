@@ -2,102 +2,6 @@
 # dependencies waiting for a fixed release, which lapse once a fix is reported.
 # Entries expire and are then re-triaged. Delete an entry to force re-triage now.
 suppressions:
-- id: 369e366b7f54
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    code is reached in production, but only from the operator CLI subcommands `awxnext
-    backup` and `awxnext restore` (cmd/awxnext/backup.go:60, :102). Grep found no
-    other callers of backup.Backup or backup.Restore, so no HTTP handler or API path
-    leads here. Every input to the exec call comes from the operator:
-
-    - The binary path comes from the AWXNEXT_PG_DUMP / AWXNEXT_PG_RESTORE environmen'
-  expires: '2026-12-07'
-  created: '2026-11-07'
-  source: triage
-- id: 3bd143e1b98e
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    line, `internal/credplugins/more.go:40`, is in `httpClient`. That function sets
-    `InsecureSkipVerify: !verify`, so verification is skipped only when a caller passes
-    `verify=false`. The code is reachable in production: `credplugins.Lookup` (`plugins.go:31`)
-    dispatches to all the external-secret plugins, and they all use `httpClient`.
-
-
-    Only one caller passes a value it doesn''t control. `c'
-  expires: '2026-12-07'
-  created: '2026-11-07'
-  source: triage
-- id: 47467d511a7a
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    call runs once at server startup, when job isolation is set up. A remote attacker
-    controls none of its inputs, so this is a false positive.
-
-
-    Reachability: `serve()` calls `jobexec.Setup` at startup (cmd/awxnext/main.go:138)
-    when the container runtime is none/process. This is the startup self-test of the
-    job-user helper. No HTTP handler or job input reaches it.
-
-
-    Inputs:
-
-    - **The program '
-  expires: '2026-12-07'
-  created: '2026-11-07'
-  source: triage
-- id: 5552a1c455e6
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    conversion is in production code. The awxnext-jobexec helper (cmd/awxnext-jobexec/main.go:20)
-    calls jobexec.Run, which sets the child process credentials with uint32(u.UID)
-    and uint32(u.GID) (internal/jobexec/helper_linux.go:113). The helper has the setuid,
-    setgid, chown and kill file capabilities, so if a UID or GID of 2^32 or more were
-    truncated, it could become uid/gid 0.
-
-
-    However, '
-  expires: '2026-12-07'
-  created: '2026-11-07'
-  source: triage
-- id: 980205de837e
-  reason: 'secubot triage: false positive (high confidence, single pass). I checked
-    the flagged line, and the concatenated value is properly escaped, so there is
-    no injection here.
-
-
-    At internal/db/db.go:50, the code builds the query "CREATE DATABASE " + pgx.Identifier{name}.Sanitize().
-    pgx''s Identifier.Sanitize() wraps the identifier in double quotes, doubles any
-    embedded double quotes and removes NUL bytes. That is the correct way to put an
-    identifier into a DDL statem'
-  expires: '2026-12-07'
-  created: '2026-11-07'
-  source: triage
-- id: d74dbbb827b9
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    line is `exec.Command(args[0], args[1:]...)` in jobexec.Run (internal/jobexec/helper_linux.go:109).
-    It runs in production, but running a caller-chosen command is the whole point
-    of this function. It is the core of the awxnext-jobexec privilege-separation helper:
-    `awxnext-jobexec run USER DIR COMMAND [ARG...]` (cmd/awxnext-jobexec/main.go:5,20).
-    Its job is to run the ansible-runner work'
-  expires: '2026-12-07'
-  created: '2026-11-07'
-  source: triage
-- id: f19881b1b7f7
-  reason: 'secubot triage: false positive (high confidence, single pass). This is
-    not a default bypass. Certificate checks are only skipped when an administrator
-    explicitly asks for it. The flagged line (internal/eecontents/eecontents.go:70)
-    runs only when `Registry.Insecure` is true (line 68). Without that flag, go-containerregistry
-    uses its default transport, which verifies certificates. The one production caller,
-    internal/resources/ee_contents.go:94-106, starts with '
-  expires: '2026-12-07'
-  created: '2026-11-07'
-  source: triage
-- id: f3eb073a5683
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    line is in a benchmark client and does not hard-code `InsecureSkipVerify: true`.
-    It sets `InsecureSkipVerify: t.Insecure` (internal/bench/bench.go:134). The only
-    production caller is the operator CLI `awxbench run` (cmd/awxbench/main.go:67).
-    There, `t.Insecure` comes from the `--insecure` flag, which defaults to false
-    (cmd/awxbench/main.go:48). The only other user of the package is tes'
-  expires: '2026-12-07'
-  created: '2026-11-07'
-  source: triage
 - id: 1aa7546fd1f6
   reason: 'secubot triage: false positive (high confidence, single pass). The call
     at internal/runnercmd/runnercmd.go:147 runs in production. It is reached from
@@ -651,4 +555,96 @@ suppressions:
     the process''s filesystem permissions and the database/KMS configuration'
   expires: '2027-01-02'
   created: '2026-12-03'
+  source: triage
+- id: 369e366b7f54
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    exec.CommandContext at internal/backup/backup.go:78 is reached in production,
+    but only from the operator CLI subcommands `awxnext backup` and `awxnext restore`
+    (cmd/awxnext/backup.go:60 and :102). No HTTP handler calls it; the only other
+    caller is in test/. Attackers cannot control any of the inputs:
+
+    - The binary comes from `tool()` (backup.go:53-62). It is the operator''s AWXNEXT_PG_DU'
+  expires: '2027-01-07'
+  created: '2026-12-08'
+  source: triage
+- id: 3bd143e1b98e
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line `cfg := &tls.Config{InsecureSkipVerify: !verify}` (internal/credplugins/more.go:40)
+    is a shared helper for the credential-lookup plugins. Certificate checking is
+    off only when a caller passes verify=false. The Conjur, Centrify, DSV, TSS and
+    GitHub App callers all pass a hard-coded `true` (more.go:161, 210, 284, 331; github_app.go:56).
+    The only caller that passes a variable is the '
+  expires: '2027-01-07'
+  created: '2026-12-08'
+  source: triage
+- id: 47467d511a7a
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    call is reached in production: `serve` calls `jobexec.Setup` once at server startup
+    (cmd/awxnext/main.go:149). It runs a one-time probe, `exec.CommandContext(helper,
+    "run", users[0].Name, iso.Dir("probe"), "true")`. No attacker can control any
+    of these arguments:
+
+
+    - **`helper`** is `cfg.JobExec`. It comes from the `AWXNEXT_JOB_EXEC` environment
+    variable and defaults to `/usr/local/libe'
+  expires: '2027-01-07'
+  created: '2026-12-08'
+  source: triage
+- id: 5552a1c455e6
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    conversion is in jobexec.Run, which runs in production. The privileged awxnext-jobexec
+    helper (it has the setuid, setgid, chown and kill file capabilities) calls it
+    for every job on the "none"/"process" runtime. So the code is reachable.
+
+
+    The values being converted are not attacker-controlled. u.UID and u.GID come from
+    Lookup/Users, which parse the 3rd and 4th fields of a passwd file w'
+  expires: '2027-01-07'
+  created: '2026-12-08'
+  source: triage
+- id: 980205de837e
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line in `internal/db/db.go:50` runs `CREATE DATABASE` with the database name from
+    the parsed connection URL (`cfg.Database`, line 38). It is only reached from `server.Setup`
+    when `cfg.DevMode` is true (`internal/server/server.go:48-49`). That makes it
+    reachable at startup in dev mode, but the input is `cfg.DatabaseURL`, which comes
+    from operator-supplied configuration. A remote attacke'
+  expires: '2027-01-07'
+  created: '2026-12-08'
+  source: triage
+- id: d74dbbb827b9
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line is the core of the privilege-separation helper `awxnext-jobexec`. The helper
+    exists to run a command it is given as an unprivileged job user, so a variable
+    command is intended, not an injection.
+
+
+    - **Who can call it:** the helper takes `run USER DIR COMMAND [ARG...]` from its
+    own argv (cmd/awxnext-jobexec/main.go:5,20). The file header says it is "executable
+    by the server''s group '
+  expires: '2027-01-07'
+  created: '2026-12-08'
+  source: triage
+- id: f19881b1b7f7
+  reason: 'secubot triage: false positive (high confidence, single pass). The code
+    can be reached in production. readEEContents (internal/resources/ee_contents.go:78)
+    runs from the execution-environment contents API handler (ee_contents.go:41) and
+    calls eecontents.Digest and eecontents.Read, which call Registry.options. The
+    line gosec and semgrep flagged, `InsecureSkipVerify: true` (internal/eecontents/eecontents.go:70),
+    only runs when `r.Insecure` is true (eecontents.g'
+  expires: '2027-01-07'
+  created: '2026-12-08'
+  source: triage
+- id: f3eb073a5683
+  reason: 'secubot triage: false positive (high confidence, single pass). Reachability:
+    the flagged line is in `newClient` (internal/bench/bench.go:122-125). It is called
+    by `bench.Run` (line 138) and by internal/bench/reports.go:124. Its only production
+    caller is the `awxbench` benchmarking CLI (cmd/awxbench/main.go:75, 134, 165,
+    207). The awxnext server does not use it. Per the package doc (bench.go:1-4),
+    the tool measures an AWX-compatible API from outside.
+
+
+    Exploita'
+  expires: '2027-01-07'
+  created: '2026-12-08'
   source: triage
