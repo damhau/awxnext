@@ -2,166 +2,6 @@
 # dependencies waiting for a fixed release, which lapse once a fix is reported.
 # Entries expire and are then re-triaged. Delete an entry to force re-triage now.
 suppressions:
-- id: 0a68653d6c83
-  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
-    matches on variable or key names that contain "credential". Line 117 is a filter
-    map for API query parameters: `map[string]string{"source_credential": "source_credential",
-    "target_credential": "target_credential"}`. It maps field names to column names
-    and holds no secret value. No password, token or key is present, so there is no
-    hardcoded credential.'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: 3807c904b3c2
-  reason: 'secubot triage: false positive (high confidence, single pass). This exec.Command
-    does run in production. The event-connector supervisor calls it from start() when
-    a connector runs locally (internal/resources/connector_runs.go:534 → startLocal
-    at line 578). Users don''t control the command, though, so it can''t be used for
-    command injection.
-
-
-    Where args comes from:
-
-    (1) connectors.Argv returns ["sh", "-c", pick, boot, python] (internal/connectors/connectors.go:52'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: 404b7e177c53
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    code is reachable: edaTokenList is registered as the GET handler for the EDA users/me/awx-tokens/
-    endpoint (eda.go:515-517). It is not injectable, though. The only string concatenated
-    into the SQL at line 560 is `where`, which is built only from constant literals:
-    " WHERE user_id = $1" and optionally " AND name = $2" (eda.go:555-557). The user-controlled
-    `name` query parameter and the '
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: 597b4a5d5f5b
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    query is in edaTokenList, an HTTP handler for EDA controller tokens, so production
-    requests do reach it. It still is not exploitable as SQL injection. Each value
-    placed into the SQL string with fmt.Sprintf is either a constant or a Go integer:
-
-    - `edaTokenCols` is a constant string (eda.go:537).
-
-    - `where` is built only from fixed string pieces, `" WHERE user_id = $1"` and
-    `" AND name = '
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: 6063a5bff9f1
-  reason: 'secubot triage: false positive (high confidence, single pass). This is
-    a JavaScript Semgrep rule (javascript.lang.security.detect-insecure-websocket)
-    matching the string literal "ws://" inside Go code. The flagged line is in BaseURL
-    (internal/connectors/connectors.go:85-96). That function is a pure string helper.
-    It strips an "/agent/v1/" suffix and swaps the scheme: wss:// becomes https://
-    (line 91) and ws:// becomes http:// (line 93). It opens no WebSocket '
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: 71fa06596b8f
-  reason: 'secubot triage: false positive (high confidence, single pass). This is
-    a false positive. Semgrep applied a JavaScript rule (javascript.lang.security.detect-insecure-websocket)
-    to a Go file, and it matched only because the string literal "ws://" appears in
-    the code. The flagged line, internal/connectors/connectors.go:92, is in BaseURL
-    (lines 85-96). That function is a pure string conversion: it removes any "/agent/v1/"
-    suffix and maps the scheme of an existing'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: 8b8a49979ac6
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    line is `go deliver(ctx, app, id)` at internal/resources/rule_engine.go:285. It
-    passes the caller''s `ctx` to the goroutine and does not use context.Background/TODO,
-    so the rule''s description does not match this line. The `ctx` here is not request-scoped.
-    It is the lifetime context of the background rule engine worker: RuleEngine.Run(ctx)
-    at rule_engine.go:86, which leads to run, Pass, '
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: 8fb96c8684ac
-  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
-    flags string literals whose variable or key names contain words like "credential",
-    and that is what happened here. Line 55 of internal/resources/eda_credentials.go
-    starts a `filters` map that translates EDA API query-parameter names into awxnext
-    filter field names. Examples are "name" → "name__istartswith" and "credential_type_id"
-    → "credential_type", and the map continues on lines 55–5'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: a49b7410071d
-  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
-    flagged the constant `edaTokenCols = "id, name, description, user_id, created,
-    modified"` because its identifier contains "Token". The value is just a list of
-    SQL column names used in SELECT statements (e.g. line 564). It holds no secret,
-    password, key or token. The constant is reachable from the EDA token HTTP handlers,
-    but it exposes no credential, so CWE-798 does not apply. The scann'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: cedb7cb68129
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    line, internal/resources/eda_credentials.go:111, declares `edaInputSourceNames`.
-    This is a map from API field names to DB/resource field names: "source_credential",
-    "target_credential", "input_field_name", "description" and "metadata", each mapped
-    to itself. gosec G101 flags it only because the variable name and values contain
-    the word "credential". None of the strings is a password, t'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: d1c44586b8c1
-  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
-    flagged this line only because the variable name `edaCredentialNames` contains
-    "Credential". At internal/resources/eda_credentials.go:49-50, that variable is
-    a map from API field names to DB column names: name→name, description→description,
-    inputs→inputs, credential_type_id→credential_type, organization_id→organization.
-    It holds no password, token, key or other secret. The code in edaCr'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: d402b51d2433
-  reason: 'secubot triage: false positive (high confidence, single pass). This is
-    a false positive. gosec G101 flagged line 27 only because the constant name `CredHMAC`
-    contains "Cred". The value, "event_stream_hmac", is not a secret. It is the name
-    of a credential type, one of seven in the block at lines 26-34 (event_stream_github,
-    event_stream_gitlab, and so on). The code uses these names to decide how to verify
-    an incoming request (the `switch cred.Namespace` in Veri'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: e1b5ac1bd0b2
-  reason: 'secubot triage: false positive (high confidence, single pass). InsecureSkipVerify
-    is not hard-coded to true. It is set from `t.Insecure` (internal/bench/rules.go:61),
-    and that field is filled only by the operator''s `-insecure` command-line flag
-    of the standalone benchmarking tool `awxbench`, which defaults to false (cmd/awxbench/main.go:116).
-    The only callers of `bench.Rules` are `awxbench` (cmd/awxbench/main.go:129) and
-    a test (test/bench_test.go). The awxne'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: f06f3c7b4e20
-  reason: 'secubot triage: false positive (high confidence, single pass). This is
-    a false positive. Line 32 of internal/eventstreams/auth.go is `CredMTLS = "event_stream_mtls"`.
-    It sits in a const block (lines 26-34) of credential-type namespace identifiers
-    such as "event_stream_hmac" and "event_stream_token". gosec G101 flags it only
-    because the constant name contains "Cred". These values are type labels, not secrets.
-    They are compared against `cred.Namespace` in the `'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
-- id: fedead0f06cd
-  reason: 'secubot triage: false positive (high confidence, single pass). This line
-    does run in production. RunAgent/session (internal/agent/client.go:174-177) and
-    RunShim (client.go:186-196) both call runUnit. For connector work units, `site`
-    is written to the stdin of the spawned connector process (client.go:288-289).
-    This is not command or code injection, though.
-
-
-    1. `site` is not command text. It comes from `connectors.SiteFor(url, cfg.CACert,
-    cfg.InsecureSkipVerify'
-  expires: '2026-12-16'
-  created: '2026-11-16'
-  source: triage
 - id: 20aae29011c6
   reason: 'secubot triage: false positive (high confidence, single pass). The flagged
     code runs in production. The CollectionDocs background worker (Run -> read ->
@@ -636,4 +476,108 @@ suppressions:
     API identifiers. There are no passwords, tokens or keys anywhere i'
   expires: '2027-01-10'
   created: '2026-12-11'
+  source: triage
+- id: 3807c904b3c2
+  reason: 'secubot triage: false positive (high confidence, single pass). The sink
+    is reached in production. The ConnectorSupervisor starts an event connector locally
+    through start() -> startLocal() (internal/resources/connector_runs.go:348, 535,
+    583-604). The scanner''s worry is that an attacker could pick the command or inject
+    shell syntax. Reading the code shows neither is possible. args is built only from
+    fixed values, operator configuration, and one tightly checked '
+  expires: '2027-01-16'
+  created: '2026-12-17'
+  source: triage
+- id: 404b7e177c53
+  reason: 'secubot triage: false positive (high confidence, single pass). edaTokenList
+    is reachable as the HTTP handler for GET users/me/awx-tokens/ (eda.go:517). However,
+    the concatenated `where` fragment is built only from constant string literals
+    (" WHERE user_id = $1" at line 555, " AND name = $2" at line 557). The user-controlled
+    `name` query parameter goes into the `args` slice and is passed as a bound parameter
+    ($2). It is never put into the SQL text. The query a'
+  expires: '2027-01-16'
+  created: '2026-12-17'
+  source: triage
+- id: 597b4a5d5f5b
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    query in edaTokenList (an HTTP handler for EDA controller tokens) is reachable,
+    but no attacker-controlled string ends up in the SQL text. The fmt.Sprintf at
+    eda.go:564 interpolates four things. (1) edaTokenCols is a constant column list
+    (eda.go:537). (2) `where` is built only from constant fragments, " WHERE user_id
+    = $1" and " AND name = $2" (eda.go:555-557). The user-supplied `name`'
+  expires: '2027-01-16'
+  created: '2026-12-17'
+  source: triage
+- id: 6063a5bff9f1
+  reason: 'secubot triage: false positive (high confidence, single pass). This is
+    a JavaScript semgrep rule (detect-insecure-websocket) applied to a Go file. It
+    matched the string literal "ws://". The flagged line is inside BaseURL (internal/connectors/connectors.go:85-96).
+    That function is a pure string conversion: it strips the /agent/v1/ path and maps
+    the WebSocket scheme to the matching HTTP scheme, wss:// to https:// (line 91)
+    and ws:// to http:// (line 93). It ope'
+  expires: '2027-01-16'
+  created: '2026-12-17'
+  source: triage
+- id: 71fa06596b8f
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line doesn''t open a WebSocket. A JavaScript Semgrep rule (javascript.lang.security.detect-insecure-websocket)
+    matched the "ws://" string literal in a Go file. `BaseURL` (internal/connectors/connectors.go:85-96)
+    is a pure string function. It turns a work unit''s or control plane''s URL into
+    awxnext''s base HTTP URL: it cuts the "/agent/v1/" suffix, maps "wss://" to "https://"
+    and "ws://" t'
+  expires: '2027-01-16'
+  created: '2026-12-17'
+  source: triage
+- id: a49b7410071d
+  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
+    flagged this line only because the constant''s name contains "Token". At internal/resources/eda.go:537,
+    `edaTokenCols` is set to "id, name, description, user_id, created, modified".
+    That is a SQL column list, not a secret. The code uses it only to build the SELECT
+    statement for the eda_controller_tokens table (eda.go:564), and the result is
+    scanned into non-secret fields (eda.go:539-546)'
+  expires: '2027-01-16'
+  created: '2026-12-17'
+  source: triage
+- id: d402b51d2433
+  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
+    matches on identifier names that contain words like "Cred", and that is what fired
+    here. Line 27 is `CredHMAC = "event_stream_hmac"`, one of a block of constants
+    (lines 26-34) that name credential-type namespaces: event_stream_hmac, event_stream_github,
+    event_stream_token and so on. These values are type labels. They are not secrets.
+    Their only uses are matching `cred.Namespace` in the '
+  expires: '2027-01-16'
+  created: '2026-12-17'
+  source: triage
+- id: e1b5ac1bd0b2
+  reason: 'secubot triage: false positive (high confidence, single pass). InsecureSkipVerify
+    at internal/bench/rules.go:61 is not hard-coded to true. It is set from `t.Insecure`.
+    The only production caller of bench.Rules is the separate operator benchmarking
+    CLI `awxbench` (cmd/awxbench/main.go:134). There, `t.Insecure` comes from the
+    `--insecure` flag, which defaults to false (cmd/awxbench/main.go:121). The one
+    other reference to the package is in test/bench_test.go. T'
+  expires: '2027-01-16'
+  created: '2026-12-17'
+  source: triage
+- id: f06f3c7b4e20
+  reason: 'secubot triage: false positive (high confidence, single pass). Line 32
+    of internal/eventstreams/auth.go is `CredMTLS = "event_stream_mtls"`. It sits
+    in a const block (lines 26-34) of credential-type namespace identifiers. gosec
+    G101 flags it only because the identifier contains "Cred". The value is a type
+    name that `Verify` switches on (lines 88-113), not a secret. The real secrets
+    (HMAC secrets, tokens, passwords, CA certificates) come from the stored, decry'
+  expires: '2027-01-16'
+  created: '2026-12-17'
+  source: triage
+- id: fedead0f06cd
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line (internal/agent/client.go:302) runs in production: it is part of the agent''s
+    work-unit handler, runUnit, on the connector path. But what it writes cannot be
+    used for command or code injection.
+
+
+    - `site` is only set on the connector branch, to `s.Line()` (client.go:252-258).
+
+    - `s` comes from `connectors.SiteFor(url, cfg.CACert, cfg.InsecureSkipVerify)`.
+    Those inputs are the agent''s'
+  expires: '2027-01-16'
+  created: '2026-12-17'
   source: triage
