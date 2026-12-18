@@ -2,28 +2,6 @@
 # dependencies waiting for a fixed release, which lapse once a fix is reported.
 # Entries expire and are then re-triaged. Delete an entry to force re-triage now.
 suppressions:
-- id: 20aae29011c6
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    code runs in production. The CollectionDocs background worker (Run -> read ->
-    docs) reaches it after a collection upload, or after a request to read a version''s
-    docs again (readVersionDocs, hub_docs.go:530-538). It is not command injection.
-
-
-    1) The program that runs is never attacker-controlled. p.args comes from place()
-    (hub_docs.go:254-309), which always builds argv as the constant ['
-  expires: '2026-12-17'
-  created: '2026-11-17'
-  source: triage
-- id: 4742fa9704c0
-  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
-    line is reachable in production: the collection-remote sync job (runCollectionSync)
-    calls remoteHTTPClient at hub_remote.go:544. However, InsecureSkipVerify is not
-    hard-coded to true. It is set to `!verify`, and `verify` comes from the remote''s
-    `scm_verify_ssl` column (hub_remote.go:505-507). The API exposes that column as
-    the `tls_validation` field, which defaults to true (hub_remote.'
-  expires: '2026-12-17'
-  created: '2026-11-17'
-  source: triage
 - id: 7bba2a01e3a4
   reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
     matched the key name "bench_secret" at internal/bench/masking.go:56. The value
@@ -580,4 +558,53 @@ suppressions:
     Those inputs are the agent''s'
   expires: '2027-01-16'
   created: '2026-12-17'
+  source: triage
+- id: 0a68653d6c83
+  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
+    flags a line when a variable or key name contains words like "credential", "secret"
+    or "password" and is set to a string literal. Line 117 of internal/resources/eda_credentials.go
+    is a filter map that maps the API query parameter names "source_credential" and
+    "target_credential" to themselves (the matching database column names). These
+    strings are field identifiers. They are not passwor'
+  expires: '2027-01-17'
+  created: '2026-12-18'
+  source: triage
+- id: 4742fa9704c0
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line is reached in production: the collection-remote sync job calls remoteHTTPClient
+    (hub_remote.go:580). But InsecureSkipVerify is not hard-coded to true. It is set
+    to `!verify`, and `verify` comes from that remote''s own `scm_verify_ssl` column
+    (hub_remote.go:540-543). That column is exposed as the `tls_validation` field,
+    which defaults to true and is documented as "Check the server''s'
+  expires: '2027-01-17'
+  created: '2026-12-18'
+  source: triage
+- id: 8fb96c8684ac
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line, internal/resources/eda_credentials.go:55, is not a credential. It is the
+    `filters` map literal inside `edaCredentials()`. The map translates EDA API query-parameter
+    names (e.g. "name", "credential_type_id", "credential_type__namespace") to awxnext
+    filter field names (e.g. "name__istartswith", "credential_type"). gosec G101 fires
+    on string literals in identifiers or contexts that '
+  expires: '2027-01-17'
+  created: '2026-12-18'
+  source: triage
+- id: cedb7cb68129
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    line, internal/resources/eda_credentials.go:111, declares `edaInputSourceNames`.
+    This map links API field names to resource field names. Every key and value is
+    the same identifier string ("source_credential", "target_credential", "input_field_name",
+    "description", "metadata"). It holds no password, token or key. gosec G101 most
+    likely matched on the word "credential" in the variable na'
+  expires: '2027-01-17'
+  created: '2026-12-18'
+  source: triage
+- id: d1c44586b8c1
+  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
+    matched on the variable name `edaCredentialNames`, which contains the word "credential".
+    The value is a map that renames API fields to DB columns: {"name":"name","description":"description","inputs":"inputs","credential_type_id":"credential_type","organization_id":"organization"}.
+    It holds no password, token, key or any other secret value. The map is used in
+    edaCopy and edaInvert to tra'
+  expires: '2027-01-17'
+  created: '2026-12-18'
   source: triage
