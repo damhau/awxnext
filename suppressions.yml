@@ -2,16 +2,6 @@
 # dependencies waiting for a fixed release, which lapse once a fix is reported.
 # Entries expire and are then re-triaged. Delete an entry to force re-triage now.
 suppressions:
-- id: 7bba2a01e3a4
-  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
-    matched the key name "bench_secret" at internal/bench/masking.go:56. The value
-    assigned to it is the Jinja template reference "{{ secret_00 }}", not a credential.
-    It is the injector definition for a credential type the benchmark creates on the
-    AWX target. The real secret values are generated at runtime with crypto/rand (12
-    random bytes, hex-encoded, lines 51-53). The env injector values'
-  expires: '2026-12-18'
-  created: '2026-11-18'
-  source: triage
 - id: ade82b9cdd8b
   reason: 'secubot triage: false positive (high confidence, single pass). This code
     does run in production. The background CollectionDocs worker (hub_docs.go:79)
@@ -607,4 +597,14 @@ suppressions:
     edaCopy and edaInvert to tra'
   expires: '2027-01-17'
   created: '2026-12-18'
+  source: triage
+- id: 7bba2a01e3a4
+  reason: 'secubot triage: false positive (high confidence, single pass). gosec G101
+    flagged line 56 because the map key "bench_secret" contains the word "secret".
+    The value assigned to it is "{{ secret_00 }}". That is an AWX credential-type
+    injector template placeholder, not a credential. AWX fills it in at job time from
+    the credential''s own input field. The actual secret values are generated at run
+    time from crypto/rand: 12 random bytes, hex-encoded, at lines 51-53, t'
+  expires: '2027-01-18'
+  created: '2026-12-19'
   source: triage
