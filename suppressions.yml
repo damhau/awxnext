@@ -2,18 +2,6 @@
 # dependencies waiting for a fixed release, which lapse once a fix is reported.
 # Entries expire and are then re-triaged. Delete an entry to force re-triage now.
 suppressions:
-- id: ade82b9cdd8b
-  reason: 'secubot triage: false positive (high confidence, single pass). This code
-    does run in production. The background CollectionDocs worker (hub_docs.go:79)
-    picks up each uploaded collection version, and readVersionDocs (hub_docs.go:608)
-    can also trigger it. But no one can inject a command at line 365. `p.args` is
-    built in only three ways in `place()`:
-
-    (1) Container runtime: `runnercmd.Run` (runnercmd.go:115-128) produces `[<podman|docker>,
-    "run", ..., image, "sh",'
-  expires: '2026-12-19'
-  created: '2026-11-19'
-  source: triage
 - id: 46fb06ac862b
   reason: 'secubot triage: false positive (high confidence, single pass). The flagged
     line is not in an HTTP request handler. It is in NotificationTick (internal/resources/notification_delivery.go:325),
@@ -607,4 +595,15 @@ suppressions:
     time from crypto/rand: 12 random bytes, hex-encoded, at lines 51-53, t'
   expires: '2027-01-18'
   created: '2026-12-19'
+  source: triage
+- id: ade82b9cdd8b
+  reason: 'secubot triage: false positive (high confidence, single pass). The flagged
+    `exec.Command(p.args[0], p.args[1:]...)` at internal/resources/hub_docs.go:365
+    runs when collection docs are generated, so it is reachable. Its argv comes only
+    from `place()` (hub_docs.go:248-314), which builds three possible command lines:
+
+    - **Container runtime:** `[rt, "run", ..., image, ...hubdocs.Argv(fqcn)]`. `rt`
+    is limited to the literals "podman" or "docker" by the switch at hu'
+  expires: '2027-01-19'
+  created: '2026-12-20'
   source: triage
