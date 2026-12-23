@@ -400,3 +400,43 @@ func TestProjectSyncDefaultTimeout(t *testing.T) {
 		t.Errorf("stopped after %v", d)
 	}
 }
+
+// scm_refspec goes on git's command line: only refspecs are saved, and one
+// stored before that check fails the sync before git runs.
+func TestRefspecOptionsRefused(t *testing.T) {
+	a := adminClient(t)
+	allowFileURLs(t, a)
+	pid := must(t, a.post("projects/", map[string]any{"name": uniq("p"), "organization": newOrg(t, a), "scm_type": "git",
+		"scm_url": gitRepo(t, map[string]string{"site.yml": helloPlaybook})}), 201).id()
+	path := fmt.Sprintf("projects/%d/", pid)
+	sync := func() (string, string) {
+		t.Helper()
+		uid := int64(must(t, a.post(path+"update/", nil), 202).Body["project_update"].(float64))
+		waitJob(t, a, fmt.Sprintf("project_updates/%d/", uid))
+		r := must(t, a.get(fmt.Sprintf("project_updates/%d/", uid)), 200)
+		return fmt.Sprint(r.Body["status"]), fmt.Sprint(r.Body["job_explanation"])
+	}
+	if r := must(t, a.patch(path, map[string]any{"scm_refspec": "main --upload-pack=/bin/true"}), 400); r.Body["scm_refspec"] == nil {
+		t.Errorf("no field error: %s", r.Raw)
+	}
+	if status, why := sync(); status != "successful" {
+		t.Fatalf("sync: %s %s", status, why)
+	}
+	if _, err := app.DB.Exec(t.Context(), "UPDATE unified_job_templates SET scm_refspec = '--upload-pack=/bin/true' WHERE id = $1", pid); err != nil {
+		t.Fatal(err)
+	}
+	if status, why := sync(); status != "failed" || !strings.Contains(why, "scm_refspec: Invalid refspec") {
+		t.Errorf("sync with a stored option: %s %q", status, why)
+	}
+	must(t, a.patch(path, map[string]any{"scm_refspec": "", "scm_branch": "--all"}), 200)
+	if status, why := sync(); status != "failed" || !strings.Contains(why, "not found") {
+		t.Errorf("sync of a branch named as an option: %s %q", status, why)
+	}
+
+	// A local repository saved while they were allowed is not read once they aren't.
+	must(t, a.patch(path, map[string]any{"scm_branch": ""}), 200)
+	must(t, a.patch("settings/jobs/", map[string]any{"PROJECT_ALLOW_FILE_URLS": false}), 200)
+	if status, _ := sync(); status != "failed" {
+		t.Errorf("sync of a local repository while refused: %s", status)
+	}
+}

@@ -84,6 +84,9 @@ var shaRe = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 // Sync fetches the source and ensures a checkout of the requested branch, tag
 // or commit exists. It returns the commit SHA and its checkout directory.
 func Sync(ctx context.Context, app *api.App, src Source, logf func(string)) (string, string, error) {
+	if err := resources.CheckRefspec(src.Refspec); err != nil {
+		return "", "", fmt.Errorf("scm_refspec: %w", err)
+	}
 	lock := projectLock(src.ProjectID)
 	lock.Lock()
 	defer lock.Unlock()
@@ -95,7 +98,7 @@ func Sync(ctx context.Context, app *api.App, src Source, logf func(string)) (str
 		return "", "", err
 	}
 	defer cleanup()
-	env = append(env, httpConfig(src)...)
+	env = append(env, gitConfig(src, app.Settings.Bool(ctx, "PROJECT_ALLOW_FILE_URLS"))...)
 	git := func(dir string, args ...string) (string, error) {
 		return run(ctx, dir, env, logf, args...)
 	}
@@ -116,7 +119,7 @@ func Sync(ctx context.Context, app *api.App, src Source, logf func(string)) (str
 	} else if _, err := git(repo, "remote", "set-url", "origin", src.URL); err != nil {
 		return "", "", err
 	}
-	fetch := []string{"fetch", "--prune", "--force", "--tags", "origin", "+refs/heads/*:refs/remotes/origin/*"}
+	fetch := []string{"fetch", "--prune", "--force", "--tags", "--end-of-options", "origin", "+refs/heads/*:refs/remotes/origin/*"}
 	if src.Refspec != "" {
 		fetch = append(fetch, strings.Fields(src.Refspec)...)
 	}
@@ -140,7 +143,7 @@ func Sync(ctx context.Context, app *api.App, src Source, logf func(string)) (str
 	sha, err := resolve(ctx, repo, env, branch)
 	if err != nil && shaRe.MatchString(branch) {
 		// A commit not on any branch: fetch it directly.
-		if _, ferr := git(repo, "fetch", "origin", branch); ferr == nil {
+		if _, ferr := git(repo, "fetch", "--end-of-options", "origin", branch); ferr == nil {
 			sha, err = resolve(ctx, repo, env, branch)
 		}
 	}
@@ -189,6 +192,9 @@ func Sync(ctx context.Context, app *api.App, src Source, logf func(string)) (str
 }
 
 func resolve(ctx context.Context, repo string, env []string, ref string) (string, error) {
+	if strings.HasPrefix(ref, "-") {
+		return "", errors.New("not found")
+	}
 	for _, cand := range []string{"refs/remotes/origin/" + ref, "refs/tags/" + ref, ref} {
 		out, err := run(ctx, repo, env, nil, "rev-parse", "--verify", "--quiet", cand+"^{commit}")
 		if err == nil && strings.TrimSpace(out) != "" {
@@ -239,11 +245,14 @@ func run(ctx context.Context, dir string, env []string, logf func(string), args 
 	return out.String(), err
 }
 
-// httpConfig is git's configuration for src's proxy and certificate
-// check, as environment variables: they stay out of git's command line,
-// which other users of the node can read.
-func httpConfig(src Source) []string {
+// gitConfig is git's configuration for src's proxy and certificate check,
+// and for local repositories, as environment variables: they stay out of
+// git's command line, which other users of the node can read.
+func gitConfig(src Source, allowFiles bool) []string {
 	var kv [][2]string
+	if !allowFiles {
+		kv = append(kv, [2]string{"protocol.file.allow", "never"})
+	}
 	if src.Proxy != "" {
 		kv = append(kv, [2]string{"http.proxy", src.Proxy})
 	}
