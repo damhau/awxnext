@@ -161,6 +161,9 @@ func serve(ctx context.Context, cfg *config.Config) error {
 				reason = err.Error()
 			}
 			slog.Warn("jobs run as processes of the server's user (AWXNEXT_CONTAINER_RUNTIME=none): a playbook can read the files of other running jobs and change project checkouts; use this runtime for one trusted team only, or run jobs as job users (the all-in-one image)", "reason", reason)
+			if agent.HasServiceAccountToken() {
+				slog.Warn("a job that runs here can read this pod's Kubernetes service account token, and with the chart's containerGroups.rbac create pods that read the release's secrets, the master key included: run every job in container groups, or turn containerGroups.rbac and serviceAccount.mountToken off")
+			}
 		}
 	}
 	if cfg.SecretKey == "change-me" {

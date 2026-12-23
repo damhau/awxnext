@@ -85,8 +85,14 @@ the admin password and, with the bundled PostgreSQL, its password, in the secret
 - your own master key: `--set secretKey.existingSecret=awxnext-master-key` (key `secret-key`), or
   a KMS (Vault Transit, Azure Key Vault) through `env`;
 - `replicaCount: 2` or more (see [High availability](#high-availability));
-- jobs in container groups: create an instance group with **Container group** checked and no
-  credential, and the chart's service account runs the job pods in the release's namespace.
+- jobs in container groups: `--set containerGroups.rbac=true`, then create an instance group
+  with **Container group** checked and no credential: the chart's service account runs the job
+  pods in the release's namespace. The hub needs it too, to read collection docs in pods. Run
+  every job in container groups then: one that runs on a replica can read the service account's
+  token, and with it create a pod that reads the release's secrets, the master key included.
+  Off, the default, the replicas have no token;
+- a login to Vault with the pod's Kubernetes token: `--set serviceAccount.mountToken=true`,
+  which jobs that run on the replicas can read too.
   Jobs that run on the replicas themselves (runtime `none`) run as the server's user there:
   the chart's `emptyDir` is writable by others, so job users are refused (README, "Job
   isolation").
@@ -2033,7 +2039,7 @@ afterwards, and gives up after 10 minutes. Versions uploaded before awxnext read
 
 | Value | Where `ansible-doc` runs |
 |---|---|
-| `isolated` (default) | In the organization's default execution environment (`AWXNEXT_DEFAULT_EE_IMAGE` without one), with podman or docker and no network; or, with runtime `none`, as a job user of its own. A node with neither that runs in a Kubernetes cluster, such as the Helm chart's replicas, reads them in a pod of that image. Any other node reads no docs. |
+| `isolated` (default) | In the organization's default execution environment (`AWXNEXT_DEFAULT_EE_IMAGE` without one), with podman or docker and no network; or, with runtime `none`, as a job user of its own. A node with neither that runs in a Kubernetes cluster with a service account that may create pods, such as the Helm chart's replicas with `containerGroups.rbac`, reads them in a pod of that image. Any other node reads no docs. |
 | `server_user` | Also as the server's own user, on a node with none of these. Set it only when you trust uploaders as you trust the server. |
 | `off` | Nowhere: no docs are read. |
 

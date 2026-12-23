@@ -88,6 +88,34 @@ func (a *api) wait(path string, timeout time.Duration) map[string]any {
 	}
 }
 
+// With the chart's defaults, a job that runs on a replica finds no service
+// account token.
+func TestDefaultInstallHasNoToken(t *testing.T) {
+	a := connect(t, "AWXNEXT_TEST_KIND_DEFAULT_URL")
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	org := a.create("organizations/", map[string]any{"name": "kind-default-" + suffix})
+	inv := a.create("inventories/", map[string]any{"name": "kind-default-" + suffix, "organization": org,
+		"variables": "ansible_connection: local\nansible_python_interpreter: '{{ ansible_playbook_python }}'\n"})
+	a.create("hosts/", map[string]any{"name": "localhost", "inventory": inv})
+	_, types, raw := a.call("GET", "credential_types/?namespace=ssh", nil)
+	results, _ := types["results"].([]any)
+	if len(results) != 1 {
+		t.Fatalf("machine credential type: %s", raw)
+	}
+	cred := a.create("credentials/", map[string]any{"name": "kind-default-" + suffix, "organization": org,
+		"credential_type": results[0].(map[string]any)["id"], "inputs": map[string]any{"username": "ansible"}})
+	id := a.create("ad_hoc_commands/", map[string]any{"inventory": inv, "credential": cred, "module_name": "shell",
+		"module_args": "find /var/run/secrets /run/secrets -name token 2>/dev/null; echo searched as $(id -u)"})
+	job := a.wait(fmt.Sprintf("ad_hoc_commands/%d/", id), 5*time.Minute)
+	_, _, stdout := a.call("GET", fmt.Sprintf("ad_hoc_commands/%d/stdout/?format=txt", id), nil)
+	if job["status"] != "successful" || job["execution_node"] == "" || !strings.Contains(stdout, "searched as ") {
+		t.Fatalf("command on a replica: %v on %q: %v\n%s", job["status"], job["execution_node"], job["job_explanation"], stdout)
+	}
+	if strings.Contains(stdout, "secrets/") {
+		t.Errorf("the job can read a service account token:\n%s", stdout)
+	}
+}
+
 // The chart's install runs a job in a container group: a pod per job, in
 // the release's namespace, created with the control plane's service account.
 func TestContainerGroupJob(t *testing.T) {
