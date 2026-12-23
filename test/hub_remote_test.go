@@ -249,11 +249,16 @@ func repoSignatures(t *testing.T, token, repo, ns, name, version string) []strin
 // syncRemote syncs a remote and waits for its job.
 func syncRemote(t *testing.T, a *client, remote int64) (resp, string) {
 	t.Helper()
+	return syncRemoteFor(t, a, remote, 60*time.Second)
+}
+
+func syncRemoteFor(t *testing.T, a *client, remote int64, timeout time.Duration) (resp, string) {
+	t.Helper()
 	r := must(t, a.post(fmt.Sprintf("collection_remotes/%d/sync/", remote), nil), 202)
 	if r.Body["type"] != "collection_sync" || r.Body["collection_sync"] != r.Body["id"] {
 		t.Fatalf("sync: %s", r.Raw)
 	}
-	job := waitJob(t, a, fmt.Sprintf("collection_syncs/%d/", r.id()))
+	job := waitJobFor(t, a, fmt.Sprintf("collection_syncs/%d/", r.id()), timeout)
 	return job, a.get(fmt.Sprintf("collection_syncs/%d/stdout/?format=txt", r.id())).Raw
 }
 
@@ -776,7 +781,7 @@ func TestHubRemoteGalaxyAnsibleCom(t *testing.T) {
 		"credential":        galaxyCredential(t, a, org, "https://galaxy.ansible.com/", "", ""),
 		"requirements_file": "collections:\n  - name: community.docker\n    version: '>=4.8.0,<4.8.2'\n"}), 201)
 	repo := fmt.Sprint(remote.Body["repository"])
-	job, out := syncRemote(t, a, remote.id())
+	job, out := syncRemoteFor(t, a, remote.id(), 5*time.Minute)
 	if job.Body["status"] != "successful" {
 		t.Fatalf("sync from galaxy.ansible.com: %s\n%s", job.Raw, out)
 	}

@@ -521,6 +521,12 @@ func (m *Manager) finish(ctx context.Context, row Row, res Result) {
 		res.Status = "error"
 	}
 	failed := res.Status != "successful"
+	// Before the job's own status: who waits for the job then finds its
+	// template or project up to date.
+	if ujt := row.Int("unified_job_template_id"); ujt != 0 {
+		m.DB().Exec(ctx, `UPDATE unified_job_templates SET last_job_id = $2, last_job_failed = $3, last_job_run = now(), status = $4,
+			current_job_id = CASE WHEN current_job_id = $2 THEN NULL ELSE current_job_id END WHERE id = $1`, ujt, id, failed, res.Status)
+	}
 	// Its events are all stored by now (or it never ran), as AWX reads
 	// event_processing_finished once a job has ended.
 	q := `UPDATE unified_jobs SET status = $2, failed = $3, finished = now(), modified = now(), event_processing_finished = true,
@@ -535,10 +541,6 @@ func (m *Manager) finish(ctx context.Context, row Row, res Result) {
 		slog.Error("finishing job", "job", id, "err", err)
 	}
 	jobsFinished.With(row.Str("type"), res.Status).Inc()
-	if ujt := row.Int("unified_job_template_id"); ujt != 0 {
-		m.DB().Exec(ctx, `UPDATE unified_job_templates SET last_job_id = $2, last_job_failed = $3, last_job_run = now(), status = $4,
-			current_job_id = CASE WHEN current_job_id = $2 THEN NULL ELSE current_job_id END WHERE id = $1`, ujt, id, failed, res.Status)
-	}
 	final, err := LoadRow(ctx, m.DB(), id)
 	if err != nil {
 		final = row

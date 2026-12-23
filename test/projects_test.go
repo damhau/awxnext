@@ -55,7 +55,12 @@ func commitFiles(t *testing.T, dir string, files map[string]string, msg string) 
 // waitJob polls a job URL until it reaches a final status.
 func waitJob(t *testing.T, a *client, url string) resp {
 	t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
+	return waitJobFor(t, a, url, 60*time.Second)
+}
+
+func waitJobFor(t *testing.T, a *client, url string, timeout time.Duration) resp {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		r := a.get(url)
 		switch r.Body["status"] {
