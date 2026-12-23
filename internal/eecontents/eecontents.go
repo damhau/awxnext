@@ -135,6 +135,11 @@ func Read(ctx context.Context, ref string, reg Registry) (*Contents, error) {
 	if err := c.scan(ctx, tar.NewReader(rc)); err != nil {
 		return nil, fmt.Errorf("reading %s's files: %w", ref, err)
 	}
+	// Extract ends the archive before it reports a layer it couldn't download,
+	// so the error comes only to who reads on after the last file.
+	if _, err := io.Copy(io.Discard, rc); err != nil {
+		return nil, fmt.Errorf("reading %s's files: %w", ref, err)
+	}
 	sort.Slice(c.Collections, func(i, j int) bool {
 		if c.Collections[i].Name != c.Collections[j].Name {
 			return c.Collections[i].Name < c.Collections[j].Name
