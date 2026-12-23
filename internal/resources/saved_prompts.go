@@ -16,7 +16,7 @@ import (
 // readOnly, attaching appends one (it must be usable) and detaching removes it.
 func groupSub(table, column string, readOnly bool) *SubList {
 	s := &SubList{
-		Name: "instance_groups", Target: "instance_groups", NoCreate: true, ReadOnly: readOnly,
+		Name: "instance_groups", Target: "instance_groups", NoCreate: true, ReadOnly: readOnly, ChildPerm: "use",
 		Filter: func(arg ArgFunc, pid int64) string {
 			return fmt.Sprintf("t.id IN (SELECT instance_group_id FROM %s WHERE %s = %s)", table, column, arg(pid))
 		},

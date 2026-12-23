@@ -283,7 +283,7 @@ func ptr[T any](v T) *T { return &v }
 func listTool(res *api.Resource) *tool {
 	var names []string
 	for _, f := range res.Fields {
-		if !f.NoFilter && !f.WriteOnly && f.Type != api.TSecret && !f.Virtual {
+		if !f.NoFilter {
 			names = append(names, f.Name)
 		}
 	}

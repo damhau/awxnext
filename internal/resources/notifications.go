@@ -285,7 +285,7 @@ func registerNotifications() {
 		Fields: []*Field{
 			{Name: "organization", Type: api.TFK, Ref: "organizations", Required: true},
 			{Name: "notification_type", Type: api.TChoice, Required: true, Choices: notificationTypeChoices},
-			{Name: "notification_configuration", Type: api.TJSON, NoFilter: true, Default: map[string]any{}, Redact: RedactEncrypted},
+			{Name: "notification_configuration", Type: api.TJSON, Sensitive: true, Default: map[string]any{}},
 			{Name: "messages", Type: api.TJSON, Nullable: true, Help: "Optional custom messages for notification template."},
 			folderField(),
 		},

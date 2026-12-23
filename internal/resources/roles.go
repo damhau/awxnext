@@ -535,9 +535,9 @@ func registerDAB() {
 			Fields: []*Field{
 				{Name: "created", Type: api.TDateTime, ReadOnly: true},
 				{Name: "created_by", Type: api.TFK, Ref: "users", ReadOnly: true},
-				{Name: "role_definition", Type: api.TFK, Ref: "role_definitions", Required: true},
+				{Name: "role_definition", Type: api.TFK, Ref: "role_definitions", Owner: api.NoOwner, Required: true},
 				// Given here or by its ansible_id.
-				{Name: kind.col, Type: api.TFK, Ref: kind.ref, Nullable: true},
+				{Name: kind.col, Type: api.TFK, Ref: kind.ref, Owner: api.NoOwner, Nullable: true},
 				{Name: kind.col + "_ansible_id", Type: api.TString, Virtual: true, Nullable: true, Help: "The resource id of the " + kind.col + " who will receive permissions from this assignment. Alternative to " + kind.col + " field."},
 				{Name: "content_type", Type: api.TString, ReadOnly: true, Nullable: true},
 				{Name: "object_id", Type: api.TInt, Nullable: true},

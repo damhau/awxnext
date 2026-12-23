@@ -2382,6 +2382,10 @@ One `Sensitive` field attribute that output, the activity stream, history,
 filters, ordering and search all honour, and registry tests that fail when
 a field that can hold `$encrypted$` isn't sensitive, a sublist declares no
 child permission, or a move check can be bypassed (ARCH-01).
+A field that isn't sensitive refuses a ciphertext, and a foreign key that
+says whose an object is (`Owner`) is checked on both ends: changing the
+target of a credential's input source took no permission on the credential
+that lost it.
 
 **Done when:** the registry tests pass on every resource and fail on a test
 resource that forgets each rule, and M16-01 to M16-08 hold through them.

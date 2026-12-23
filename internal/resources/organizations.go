@@ -68,7 +68,8 @@ func registerOrganizations() {
 				Order: func(pid int64) string {
 					return fmt.Sprintf("(SELECT position FROM organization_galaxy_credentials WHERE organization_id = %d AND credential_id = t.id)", pid)
 				},
-				NoCreate: true,
+				NoCreate:  true,
+				ChildPerm: "use",
 				Associate: func(c *Ctx, pid, cid int64) error {
 					var kind string
 					c.DB().QueryRow(c, "SELECT ct.kind FROM credentials cr JOIN credential_types ct ON ct.id = cr.credential_type_id WHERE cr.id = $1", cid).Scan(&kind)

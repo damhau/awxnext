@@ -350,7 +350,11 @@ func (q *query) roleLevel(c *Ctx, res *Resource, role string) (string, error) {
 
 func (q *query) path(res *Resource, alias string, parts []string, lookup, raw string) (string, error) {
 	name := parts[0]
-	if f := res.field(name); f != nil && !f.NoFilter {
+	f := res.field(name)
+	if f != nil && f.Sensitive {
+		return "", filterErr("filtering on field '%s' is not allowed", name)
+	}
+	if f != nil && !f.NoFilter {
 		col := alias + "." + quoteIdent(f.column())
 		if len(parts) == 1 {
 			return q.leaf(col, f, lookup, raw)
@@ -394,9 +398,6 @@ func (q *query) path(res *Resource, alias string, parts []string, lookup, raw st
 }
 
 func (q *query) leaf(col string, f *Field, lookup, raw string) (string, error) {
-	if f.Type == TSecret || f.WriteOnly {
-		return "", filterErr("filtering on field '%s' is not allowed", f.Name)
-	}
 	if lookup == "isnull" {
 		b, err := parseBool(raw)
 		if err != nil {
@@ -568,7 +569,7 @@ func (q *query) orderBy(res *Resource, params url.Values) (string, error) {
 }
 
 func (f *Field) orderable() bool {
-	return f != nil && !f.NoFilter && !f.WriteOnly && f.Type != TSecret
+	return f != nil && !f.NoFilter
 }
 
 // LikeEscape escapes LIKE's wildcards in s.

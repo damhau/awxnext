@@ -124,7 +124,10 @@ func Register(r *Resource) *Resource {
 		if f.Label == "" {
 			f.Label = title(f.Name)
 		}
-		if f.Virtual {
+		if f.Type == TSecret || f.WriteOnly {
+			f.Sensitive = true
+		}
+		if f.Virtual || f.Sensitive {
 			f.NoFilter = true
 		}
 		r.fieldMap[f.Name] = f

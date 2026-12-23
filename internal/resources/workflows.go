@@ -23,8 +23,8 @@ var unifiedJobTypes = map[string]string{"job_template": "job", "project": "proje
 // nodePromptFields are the launch prompts saved on workflow nodes.
 func nodePromptFields() []*Field {
 	return []*Field{
-		{Name: "extra_data", Type: api.TJSON, NoFilter: true, Default: map[string]any{}, Redact: RedactEncrypted},
-		{Name: "inventory", Type: api.TFK, Ref: "inventories", Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
+		{Name: "extra_data", Type: api.TJSON, Sensitive: true, Default: map[string]any{}},
+		{Name: "inventory", Type: api.TFK, Ref: "inventories", Owner: api.NoOwner, Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
 		{Name: "scm_branch", Type: api.TString, Nullable: true},
 		{Name: "job_type", Type: api.TChoice, Nullable: true, Choices: labelled("", "---------", "run", "Run", "check", "Check")},
 		{Name: "job_tags", Type: api.TString, Nullable: true},
@@ -32,7 +32,7 @@ func nodePromptFields() []*Field {
 		{Name: "limit", Type: api.TString, Nullable: true},
 		{Name: "diff_mode", Type: api.TBool, Nullable: true},
 		{Name: "verbosity", Type: api.TChoice, Nullable: true, Choices: verbosityChoices},
-		{Name: "execution_environment", Type: api.TFK, Ref: "execution_environments", Nullable: true},
+		{Name: "execution_environment", Type: api.TFK, Ref: "execution_environments", Owner: api.NoOwner, Nullable: true},
 		{Name: "forks", Type: api.TInt, Nullable: true, Validate: validForks},
 		{Name: "job_slice_count", Type: api.TInt, Nullable: true},
 		{Name: "timeout", Type: api.TInt, Nullable: true},
@@ -145,7 +145,7 @@ func registerWorkflows() {
 		"ask_labels_on_launch", "ask_skip_tags_on_launch", "ask_tags_on_launch"}
 	fields := []*Field{
 		{Name: "organization", Type: api.TFK, Ref: "organizations", Nullable: true, Help: "The organization used to determine access to this template."},
-		{Name: "extra_vars", Type: api.TText, NoFilter: true, Default: "", Validate: validateVars},
+		{Name: "extra_vars", Type: api.TText, Sensitive: true, Default: "", Validate: validateVars},
 		{Name: "survey_enabled", Type: api.TBool, Default: false},
 		{Name: "allow_simultaneous", Type: api.TBool, Default: false},
 		{Name: "inventory", Type: api.TFK, Ref: "inventories", Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
@@ -156,7 +156,7 @@ func registerWorkflows() {
 		{Name: "webhook_service", Type: api.TChoice, Default: "", Choices: webhookServices},
 		{Name: "webhook_credential", Type: api.TFK, Ref: "credentials", Nullable: true},
 		{Name: "webhook_mapping", Type: api.TJSON, Default: map[string]any{}, Validate: validateWebhookMapping},
-		{Name: "survey_spec", Type: api.TJSON, ReadOnly: true, Hidden: true, NoFilter: true},
+		{Name: "survey_spec", Type: api.TJSON, ReadOnly: true, Hidden: true, Sensitive: true},
 		folderField(),
 	}
 	for _, a := range wfAsk {
@@ -277,7 +277,7 @@ func registerWorkflows() {
 		NoName:   true,
 		Fields: append([]*Field{
 			{Name: "workflow_job_template", Type: api.TFK, Ref: "workflow_job_templates", Required: true, CreateOnly: true},
-			{Name: "unified_job_template", Type: api.TFK, Ref: "unified_job_templates", Nullable: true},
+			{Name: "unified_job_template", Type: api.TFK, Ref: "unified_job_templates", Owner: api.NoOwner, Nullable: true},
 			{Name: "identifier", Type: api.TString, MaxLength: 512, Help: "An identifier for this node that is unique within its workflow. It is copied to workflow job nodes corresponding to this node."},
 			{Name: "all_parents_must_converge", Type: api.TBool, Default: false, Help: "If enabled then the node will only run if all of the parent nodes have met the criteria to reach this node"},
 		}, append(nodePromptFields(), nodeFlowFields()...)...),
@@ -367,8 +367,7 @@ func registerWorkflows() {
 			}
 			return validateSchedulePrompts(c, ujt, merged, data, old)
 		},
-		Serialize: func(c *Ctx, o Obj) { o["extra_data"] = RedactEncrypted(o["extra_data"]) },
-		Summary:   nodeSummary("workflow_job_template_node_edges"),
+		Summary: nodeSummary("workflow_job_template_node_edges"),
 	})
 	for _, kind := range edgeKinds {
 		kind := kind
@@ -434,6 +433,7 @@ func registerWorkflows() {
 				}
 				return nil
 			},
+			ChildPerm: "use",
 			Associate: func(c *Ctx, pid, cid int64) error {
 				_, err := c.DB().Exec(c, "INSERT INTO workflow_job_template_node_credentials (node_id, credential_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", pid, cid)
 				return err
@@ -494,7 +494,7 @@ func registerWorkflows() {
 			return ujtPerm(c, ujt, "change")
 		},
 		extra: []*Field{
-			{Name: "extra_vars", Type: api.TText, NoFilter: true, ReadOnly: true},
+			{Name: "extra_vars", Type: api.TText, Sensitive: true, ReadOnly: true},
 			{Name: "allow_simultaneous", Type: api.TBool, ReadOnly: true},
 			{Name: "job_template", Type: api.TFK, Ref: "job_templates", ReadOnly: true, Nullable: true, Help: "If automatically created for a sliced job run, the job template the workflow job was created from."},
 			{Name: "is_sliced_job", Type: api.TBool, ReadOnly: true},
@@ -561,7 +561,7 @@ func registerWorkflows() {
 			{Name: "identifier", Type: api.TString, ReadOnly: true},
 			{Name: "all_parents_must_converge", Type: api.TBool, ReadOnly: true},
 			{Name: "skip_reason", Type: api.TString, ReadOnly: true, Help: "Why the node did not run, when its condition decided it."},
-			{Name: "loop_items", Type: api.TJSON, ReadOnly: true, Nullable: true, Help: "The items of a loop node, once its loop has started."},
+			{Name: "loop_items", Type: api.TJSON, Sensitive: true, ReadOnly: true, Nullable: true, Help: "The items of a loop node, once its loop has started."},
 			{Name: "iterations", Type: api.TJSON, ReadOnly: true, Virtual: true, Help: "The job of each loop item."},
 		}, append(nodePromptFields(), nodeFlowFields()...)...),
 		View: func(c *Ctx, arg ArgFunc) string {
@@ -571,7 +571,6 @@ func registerWorkflows() {
 			return "t.workflow_job_id IN (SELECT t.id FROM unified_jobs t WHERE t.type = 'workflow_job' AND (" + api.Lookup("workflow_jobs").View(c, arg) + "))"
 		},
 		Serialize: func(c *Ctx, o Obj) {
-			o["extra_data"], o["loop_items"] = RedactEncrypted(o["extra_data"]), RedactEncrypted(o["loop_items"])
 		},
 		Summary: func(c *Ctx, objs []Obj) error {
 			if err := nodeSummary("workflow_job_node_edges")(c, objs); err != nil {

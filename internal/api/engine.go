@@ -400,12 +400,11 @@ func SerializeOne(c *Ctx, res *Resource, obj Obj) (Obj, error) {
 }
 
 func renderValue(f *Field, v any) any {
+	v = f.Mask(v)
 	switch f.Type {
 	case TSecret:
-		if s, _ := v.(string); s != "" {
-			return crypto.Placeholder
-		}
-		return ""
+		s, _ := v.(string)
+		return s
 	case TDateTime:
 		if t, ok := v.(time.Time); ok {
 			return FormatTime(t)
@@ -770,6 +769,9 @@ func (c *Ctx) dbValue(f *Field, v any) (any, error) {
 			return c.App.Crypto.Encrypt(s)
 		}
 	}
+	if !f.Sensitive && holdsCiphertext(v) {
+		return nil, FieldError(f.Name, errForeignCiphertext.Error())
+	}
 	return v, nil
 }
 
@@ -1077,9 +1079,28 @@ func checkCredentialRefs(c *Ctx, res *Resource, old, vals Obj) error {
 }
 
 // checkMove requires add permission at the destination of an object moving to
-// another organization or folder, whatever the resource's CanChange allows.
+// another organization or folder, and change on its old owner with the owner
+// field's permission on the new one, whatever the resource's CanChange allows.
 func checkMove(c *Ctx, res *Resource, old, vals, merged Obj) error {
-	if c.User.Superuser || res.ContentType == "" || res.OrgColumn == "id" {
+	if c.User.Superuser {
+		return nil
+	}
+	for _, f := range res.Fields {
+		if f.Owner == "" || f.Owner == NoOwner {
+			continue
+		}
+		v, ok := vals[f.Name]
+		if !ok || equalValues(old[f.Name], v) {
+			continue
+		}
+		if err := RequirePermID(c, f.Name, f.Ref, old[f.Name], "change"); err != nil {
+			return err
+		}
+		if err := RequirePermID(c, f.Name, f.Ref, v, f.Owner); err != nil {
+			return err
+		}
+	}
+	if res.ContentType == "" || res.OrgColumn == "id" {
 		return nil
 	}
 	for _, f := range []*Field{res.orgField(), res.folderField()} {
@@ -1225,18 +1246,10 @@ func ActivityFields(res *Resource, obj Obj) Obj {
 }
 
 func activityValue(f *Field, v any) any {
-	if f.Redact != nil {
-		return f.Redact(v)
-	}
-	if f.Type == TSecret || f.Name == "password" {
-		if s, _ := v.(string); s != "" {
-			return crypto.Placeholder
-		}
-	}
 	if t, ok := v.(time.Time); ok {
 		return FormatTime(t)
 	}
-	return v
+	return f.Mask(v)
 }
 
 // Delete removes an object after permission checks.

@@ -278,7 +278,7 @@ func runJob(ctx context.Context, rc *jobs.RunContext) jobs.Result {
 		if ad, ok := oc.Stats["artifact_data"].(map[string]any); ok {
 			// The runs that get them decrypt a ciphertext found there: only
 			// sealOutputs makes one.
-			update["artifacts"] = resources.RedactEncrypted(ad)
+			update["artifacts"] = api.MaskSecrets(ad)
 		}
 	}
 	if oc != nil && row.Bool("use_fact_cache") {

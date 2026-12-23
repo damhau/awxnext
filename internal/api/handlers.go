@@ -1002,7 +1002,7 @@ func canUseChild(c *Ctx, s *SubList, target *Resource, child Obj) (bool, error) 
 	case "view":
 		return true, nil
 	case "":
-		return HasPerm(c, target, child, "use")
+		return false, nil
 	}
 	return HasPerm(c, target, child, s.ChildPerm)
 }
@@ -1047,7 +1047,7 @@ func metadata(c *Ctx, res *Resource, isList, writable bool) Obj {
 		if f.Name == "id" || f.Name == "type" {
 			continue
 		}
-		m := Obj{"type": f.Type.metadataType(), "label": f.Label, "help_text": f.Help, "filterable": !f.NoFilter && f.Type != TSecret}
+		m := Obj{"type": f.Type.metadataType(), "label": f.Label, "help_text": f.Help, "filterable": !f.NoFilter}
 		choices := f.Choices
 		if f.ChoicesFunc != nil {
 			choices = f.ChoicesFunc(c)

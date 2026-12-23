@@ -219,7 +219,7 @@ func choiceField(res *Resource, name string) (*Field, error) {
 	}
 	for _, f := range res.Fields {
 		if f.Name == name {
-			if f.Type == api.TSecret || f.WriteOnly || f.Hidden || f.Virtual {
+			if f.Sensitive || f.Hidden || f.Virtual {
 				break
 			}
 			return f, nil

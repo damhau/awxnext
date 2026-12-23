@@ -163,7 +163,7 @@ func registerJobTemplates() {
 			{Name: "forks", Type: api.TInt, Default: 0, Validate: validForks},
 			{Name: "limit", Type: api.TText, Default: ""},
 			{Name: "verbosity", Type: api.TChoice, Default: 0, Choices: verbosityChoices},
-			{Name: "extra_vars", Type: api.TText, NoFilter: true, Default: "", Validate: validateVars},
+			{Name: "extra_vars", Type: api.TText, Sensitive: true, Default: "", Validate: validateVars},
 			{Name: "job_tags", Type: api.TText, Default: ""},
 			{Name: "force_handlers", Type: api.TBool, Default: false},
 			{Name: "skip_tags", Type: api.TText, Default: ""},
@@ -180,7 +180,7 @@ func registerJobTemplates() {
 			{Name: "webhook_service", Type: api.TChoice, Default: "", Choices: webhookServices},
 			{Name: "webhook_credential", Type: api.TFK, Ref: "credentials", Nullable: true},
 			{Name: "prevent_instance_group_fallback", Type: api.TBool, Default: false},
-			{Name: "survey_spec", Type: api.TJSON, ReadOnly: true, Hidden: true, NoFilter: true},
+			{Name: "survey_spec", Type: api.TJSON, ReadOnly: true, Hidden: true, Sensitive: true},
 			{Name: "outputs", Type: api.TJSON, Default: []any{}, NoFilter: true,
 				Help: "Variables the playbook publishes with set_stats, each with a name, a type (string, integer, float, boolean, list or object), whether it is required and, for a string, whether it is secret: kept encrypted and hidden from the output. A job whose outputs are missing or of the wrong type fails.",
 				Validate: func(c *Ctx, v any, data Obj) error {
@@ -376,6 +376,7 @@ func registerJobTemplates() {
 				pid, _ := api.ID(parent["id"])
 				return checkTemplateCredential(c, templateCredentials(c, pid), cred)
 			},
+			ChildPerm: "use",
 			Associate: func(c *Ctx, pid, cid int64) error {
 				_, err := c.DB().Exec(c, "INSERT INTO unified_job_template_credentials (unified_job_template_id, credential_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", pid, cid)
 				return err
@@ -428,7 +429,7 @@ func registerJobTemplates() {
 			{Name: "forks", Type: api.TInt, ReadOnly: true},
 			{Name: "limit", Type: api.TText, ReadOnly: true},
 			{Name: "verbosity", Type: api.TChoice, ReadOnly: true, Choices: verbosityChoices},
-			{Name: "extra_vars", Type: api.TText, NoFilter: true, ReadOnly: true},
+			{Name: "extra_vars", Type: api.TText, Sensitive: true, ReadOnly: true},
 			{Name: "job_tags", Type: api.TText, ReadOnly: true},
 			{Name: "force_handlers", Type: api.TBool, ReadOnly: true},
 			{Name: "skip_tags", Type: api.TText, ReadOnly: true},
@@ -436,7 +437,7 @@ func registerJobTemplates() {
 			{Name: "timeout", Type: api.TInt, ReadOnly: true},
 			{Name: "use_fact_cache", Type: api.TBool, ReadOnly: true},
 			{Name: "scm_revision", Type: api.TString, ReadOnly: true, Help: "The SCM Revision from the Project used for this job, if available"},
-			{Name: "artifacts", Type: api.TJSON, NoFilter: true, ReadOnly: true},
+			{Name: "artifacts", Type: api.TJSON, Sensitive: true, ReadOnly: true},
 			{Name: "job_slice_number", Type: api.TInt, ReadOnly: true},
 			{Name: "job_slice_count", Type: api.TInt, ReadOnly: true},
 			{Name: "diff_mode", Type: api.TBool, ReadOnly: true},
@@ -445,8 +446,8 @@ func registerJobTemplates() {
 			{Name: "webhook_service", Type: api.TString, ReadOnly: true},
 			{Name: "webhook_credential", Type: api.TFK, Ref: "credentials", ReadOnly: true, Nullable: true},
 			{Name: "webhook_guid", Type: api.TString, ReadOnly: true},
-			{Name: "survey_passwords", Type: api.TJSON, NoFilter: true, ReadOnly: true, Hidden: true},
-			{Name: "start_args", Type: api.TText, ReadOnly: true, Hidden: true, NoFilter: true},
+			{Name: "survey_passwords", Type: api.TJSON, Sensitive: true, ReadOnly: true, Hidden: true},
+			{Name: "start_args", Type: api.TText, ReadOnly: true, Hidden: true, Sensitive: true},
 		},
 	})
 	jobsRes := api.Lookup("jobs")
@@ -454,7 +455,6 @@ func registerJobTemplates() {
 	jobsRes.Serialize = func(c *Ctx, o Obj) {
 		prev(c, o)
 		o["extra_vars"] = maskSurveyPasswords(str(o["extra_vars"]))
-		o["artifacts"] = RedactEncrypted(o["artifacts"])
 		o["passwords_needed_to_start"] = []string{}
 	}
 	prevSummary := jobsRes.Summary
@@ -637,30 +637,6 @@ func maskSurveyPasswords(ev string) string {
 		return ev
 	}
 	return encryptedValueRe.ReplaceAllString(ev, `"$$encrypted$$"`)
-}
-
-// RedactEncrypted copies v with its encrypted strings (secret outputs)
-// replaced by the placeholder.
-func RedactEncrypted(v any) any {
-	switch x := v.(type) {
-	case string:
-		if crypto.IsEncrypted(x) {
-			return crypto.Placeholder
-		}
-	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, y := range x {
-			out[k] = RedactEncrypted(y)
-		}
-		return out
-	case []any:
-		out := make([]any, len(x))
-		for i, y := range x {
-			out[i] = RedactEncrypted(y)
-		}
-		return out
-	}
-	return v
 }
 
 func redactSurvey(spec any) any {

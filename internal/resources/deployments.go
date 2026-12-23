@@ -89,7 +89,7 @@ func registerDeployments() {
 			{Name: "status", Type: api.TChoice, ReadOnly: true, Default: deploymentActive, Choices: labelled(deploymentActive, "Active",
 				deploymentDeleting, "Being deleted", deploymentDeleteFailed, "Couldn't be deleted", deploymentDeleted, "Deleted")},
 			{Name: "explanation", Type: api.TText, ReadOnly: true, Help: "Why it couldn't be deleted."},
-			{Name: "outputs", Type: api.TJSON, ReadOnly: true, Redact: redactOutputs,
+			{Name: "outputs", Type: api.TJSON, ReadOnly: true, Sensitive: true,
 				Help: "The declared outputs of its runs, by name; secret ones show as $encrypted$."},
 			{Name: "left_behind", Type: api.TJSON, ReadOnly: true, Nullable: true,
 				Help: "What its teardown said it left, from its left_behind artifact."},
@@ -146,7 +146,6 @@ func registerDeployments() {
 			return nil
 		},
 		Serialize: func(c *Ctx, o Obj) {
-			o["outputs"] = redactOutputs(o["outputs"])
 			if rel, ok := o["related"].(Obj); ok {
 				base := api.Lookup("deployments").URL(o["id"])
 				rel["actions"] = base + "actions/"

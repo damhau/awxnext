@@ -43,9 +43,9 @@ func register() {
 		SearchFields: []string{"name", "description", "path"},
 		Fields: []*api.Field{
 			{Name: "organization", Type: api.TFK, Ref: "organizations", Required: true, CreateOnly: true},
-			{Name: "folder", Type: api.TFK, Ref: "folders", Nullable: true,
+			{Name: "folder", Type: api.TFK, Ref: "folders", Owner: api.NoOwner, Nullable: true,
 				Help: "Folder the declared objects are placed in."},
-			{Name: "project", Type: api.TFK, Ref: "projects", Nullable: true, Required: true,
+			{Name: "project", Type: api.TFK, Ref: "projects", Owner: api.NoOwner, Nullable: true, Required: true,
 				Help: "Project holding the declarations; its synced revision is applied."},
 			{Name: "path", Type: api.TString, Default: "", MaxLength: 1024,
 				Help: "Directory within the project containing the YAML declarations."},

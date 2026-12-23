@@ -80,7 +80,15 @@ type Field struct {
 	Validate func(c *Ctx, v any, data Obj) error
 	// Virtual fields are accepted on write and passed to hooks but not stored.
 	Virtual bool
-	// Redact masks the value in the activity stream and history views.
+	// Sensitive fields may hold secrets, encrypted at rest: every output, the
+	// activity stream and history mask them, and no filter, ordering or
+	// search reaches them. TSecret and WriteOnly fields always are.
+	Sensitive bool
+	// Owner is set on a foreign key naming the object this one belongs to, in
+	// a resource without a content type: the permission a move takes on the
+	// new one, besides change on the old. NoOwner names it without belonging.
+	Owner string
+	// Redact masks more of a sensitive value than its ciphertexts.
 	Redact func(v any) any
 }
 
@@ -128,7 +136,8 @@ type SubList struct {
 	// AttachPerm is the permission required on the parent to (dis)associate. Defaults to "change".
 	AttachPerm string
 	// ChildPerm is the permission required on the child to associate it, on
-	// top of seeing it: "use" by default, "view" for no more than seeing it.
+	// top of seeing it, such as "use"; "view" for no more than seeing it.
+	// Without one, nothing can be associated.
 	ChildPerm string
 	// BeforeList runs before the sublist is read (e.g. to restore archived job events).
 	BeforeList func(c *Ctx, parentID int64) error

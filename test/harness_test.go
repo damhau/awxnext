@@ -94,6 +94,10 @@ func run(m *testing.M) int {
 	srv = httptest.NewServer(server.Handler(app))
 	cfg.ServiceURL, cfg.InternalURL = srv.URL, srv.URL
 	code := m.Run()
+	if leaks := unmaskedCiphertexts(ctx); len(leaks) > 0 {
+		fmt.Fprintln(os.Stderr, "FAIL: columns hold ciphertexts, and their fields aren't Sensitive:", strings.Join(leaks, ", "))
+		code = 1
+	}
 	stopJobs()
 	os.RemoveAll(cfg.ProjectsRoot)
 	os.RemoveAll(cfg.JobsRoot)

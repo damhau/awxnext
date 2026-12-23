@@ -73,7 +73,7 @@ func snapshot(c *Ctx, res *Resource, obj Obj) (Obj, error) {
 
 // renderStored keeps secrets in their encrypted form so a revert restores them.
 func renderStored(f *Field, v any) any {
-	if f.Type == TSecret {
+	if f.Sensitive {
 		return v
 	}
 	return renderValue(f, v)
@@ -191,14 +191,8 @@ func (a *App) handleVersion(c *Ctx, w http.ResponseWriter, r *http.Request) {
 	}
 	// Secrets are never returned, even in their encrypted form.
 	for _, f := range res.Fields {
-		if f.Redact != nil {
-			if v, ok := snap[f.Name]; ok {
-				snap[f.Name] = f.Redact(v)
-			}
-		} else if f.Type == TSecret {
-			if s, _ := snap[f.Name].(string); s != "" {
-				snap[f.Name] = "$encrypted$"
-			}
+		if v, ok := snap[f.Name]; ok {
+			snap[f.Name] = f.Mask(v)
 		}
 	}
 	out["data"] = snap

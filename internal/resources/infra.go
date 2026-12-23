@@ -615,7 +615,7 @@ func registerInfrastructure() {
 		NoName:   true,
 		Fields: []*Field{
 			{Name: "name", Type: api.TString, Required: true, MaxLength: 512},
-			{Name: "organization", Type: api.TFK, Ref: "organizations", Required: true, Help: "Organization this label belongs to."},
+			{Name: "organization", Type: api.TFK, Ref: "organizations", Owner: "member", Required: true, Help: "Organization this label belongs to."},
 		},
 		SearchFields: []string{"name"},
 		CanAdd: func(c *Ctx, data Obj) error {

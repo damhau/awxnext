@@ -76,7 +76,7 @@ func registerCatalogItems() {
 			{Name: "icon", Type: api.TString, Default: "", MaxLength: 64, Help: "The icon the portal shows, by name, such as server or database."},
 			{Name: "category", Type: api.TString, Default: "", MaxLength: 128, Help: "The portal lists items by category."},
 			{Name: "owner_team", Type: api.TFK, Ref: "teams", Nullable: true, Help: "The team of the item's organization that owns it."},
-			{Name: "questions", Type: api.TJSON, Default: Obj{}, Redact: redactItemQuestions,
+			{Name: "questions", Type: api.TJSON, Default: Obj{}, Sensitive: true,
 				Help: "What the item makes of each question of the template's survey, by variable: question_name and question_description reword it, choices narrows its fixed choices, filter narrows a dynamic list with an expression, default sets its default, value fixes the answer (shown to requesters if visible), and hidden leaves it to its default. Only the item's admins see it."},
 			{Name: "max_lifetime_days", Type: api.TInt, Nullable: true, Validate: optionalBetween(1, maxLifetime),
 				Help: "For an item that creates a deployment, the longest a requester may keep it, in days. Empty: they may keep it for good."},
@@ -117,8 +117,6 @@ func registerCatalogItems() {
 		Serialize: func(c *Ctx, o Obj) {
 			if ok, _ := api.HasPerm(c, api.Lookup("catalog_items"), o, "change"); !ok {
 				delete(o, "questions")
-			} else {
-				o["questions"] = redactItemQuestions(o["questions"])
 			}
 			if rel, ok := o["related"].(Obj); ok {
 				base := api.Lookup("catalog_items").URL(o["id"])

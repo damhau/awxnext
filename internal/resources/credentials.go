@@ -62,23 +62,6 @@ func inputErrors(errs map[string][]string) error {
 	return &api.Error{Status: 400, Body: Obj{"inputs": errs}}
 }
 
-// redactInputs replaces stored secret values with $encrypted$.
-func redactInputs(v any) any {
-	m, ok := v.(map[string]any)
-	if !ok {
-		return v
-	}
-	out := map[string]any{}
-	for k, x := range m {
-		if s, ok := x.(string); ok && crypto.IsEncrypted(s) {
-			out[k] = crypto.Placeholder
-		} else {
-			out[k] = x
-		}
-	}
-	return out
-}
-
 // ResolvedCredential is a credential with decrypted inputs, ready for injection.
 type ResolvedCredential struct {
 	ID        int64
@@ -292,7 +275,7 @@ func registerCredentials() {
 		Fields: []*Field{
 			{Name: "organization", Type: api.TFK, Ref: "organizations", Nullable: true, Help: "Inherit permissions from organization roles. If provided on creation, do not give either user or team."},
 			{Name: "credential_type", Type: api.TFK, Ref: "credential_types", Required: true, Help: "Specify the type of credential you want to create. Refer to the documentation for details on each type."},
-			{Name: "inputs", Type: api.TJSON, NoFilter: true, Default: Obj{}, Help: "Enter inputs using either JSON or YAML syntax. Refer to the documentation for example syntax.", Redact: redactInputs},
+			{Name: "inputs", Type: api.TJSON, Sensitive: true, Default: Obj{}, Help: "Enter inputs using either JSON or YAML syntax. Refer to the documentation for example syntax."},
 			folderField(),
 			{Name: "managed", Type: api.TBool, ReadOnly: true},
 			{Name: "user", Type: api.TFK, Ref: "users", Virtual: true, WriteOnly: true, Help: "Write-only field used to add a user to the owner role. If provided, do not give either team or organization. Only valid for creation."},
@@ -433,9 +416,6 @@ func registerCredentials() {
 			}
 			return nil
 		},
-		Serialize: func(c *Ctx, o Obj) {
-			o["inputs"] = redactInputs(o["inputs"])
-		},
 		Summary: func(c *Ctx, objs []Obj) error {
 			for _, o := range objs {
 				id, _ := api.ID(o["id"])
@@ -529,8 +509,8 @@ func registerCredentials() {
 			{Name: "description", Type: api.TText, Default: ""},
 			{Name: "input_field_name", Type: api.TString, Required: true, MaxLength: 1024},
 			{Name: "metadata", Type: api.TJSON, Default: Obj{}},
-			{Name: "target_credential", Type: api.TFK, Ref: "credentials", Required: true},
-			{Name: "source_credential", Type: api.TFK, Ref: "credentials", Required: true},
+			{Name: "target_credential", Type: api.TFK, Ref: "credentials", Owner: "change", Required: true},
+			{Name: "source_credential", Type: api.TFK, Ref: "credentials", Owner: api.NoOwner, Required: true},
 		},
 		View: func(c *Ctx, arg ArgFunc) string {
 			creds := api.Lookup("credentials")

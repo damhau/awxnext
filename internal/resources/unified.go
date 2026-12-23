@@ -37,7 +37,7 @@ func ujtFields() []*Field {
 		{Name: "last_job_run", Type: api.TDateTime, ReadOnly: true, Nullable: true},
 		{Name: "next_job_run", Type: api.TDateTime, ReadOnly: true, Nullable: true},
 		{Name: "current_job", Column: "current_job_id", Type: api.TFK, Ref: "unified_jobs", ReadOnly: true, Hidden: true},
-		{Name: "execution_environment", Type: api.TFK, Ref: "execution_environments", Nullable: true, Help: "The container image to be used for execution."},
+		{Name: "execution_environment", Type: api.TFK, Ref: "execution_environments", Owner: api.NoOwner, Nullable: true, Help: "The container image to be used for execution."},
 	}
 }
 
@@ -191,7 +191,7 @@ func jobFields(templateField, templateRef string) []*Field {
 		{Name: "elapsed", Type: api.TFloat, ReadOnly: true, Help: "Elapsed time in seconds that the job ran."},
 		{Name: "job_args", Type: api.TText, NoFilter: true, ReadOnly: true},
 		{Name: "job_cwd", Type: api.TString, NoFilter: true, ReadOnly: true},
-		{Name: "job_env", Type: api.TJSON, ReadOnly: true, NoFilter: true},
+		{Name: "job_env", Type: api.TJSON, ReadOnly: true, Sensitive: true},
 		{Name: "job_explanation", Type: api.TText, ReadOnly: true, Help: "A status field to indicate the state of the job if it wasn't able to run and capture stdout"},
 		{Name: "execution_node", Type: api.TString, ReadOnly: true, Help: "The node the job executed on."},
 		{Name: "controller_node", Type: api.TString, ReadOnly: true, Help: "The instance that managed the execution environment."},

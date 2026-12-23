@@ -569,7 +569,7 @@ func (d *dag) nodeStates(c *Ctx) map[string]any {
 		case n.job == 0:
 			status = "pending"
 		}
-		st := map[string]any{"status": status, "failed": failedStatus(status), "artifacts": RedactEncrypted(d.ownArtifacts(c, n)), "job": nil}
+		st := map[string]any{"status": status, "failed": failedStatus(status), "artifacts": api.MaskSecrets(d.ownArtifacts(c, n)), "job": nil}
 		if n.job > 0 {
 			st["job"] = n.job
 		}

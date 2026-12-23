@@ -290,6 +290,7 @@ func registerInventories() {
 				}
 				return nil
 			},
+			ChildPerm: "use",
 			Associate: func(c *Ctx, pid, cid int64) error {
 				_, err := c.DB().Exec(c, `INSERT INTO inventory_input_inventories (inventory_id, input_inventory_id, position)
 					VALUES ($1, $2, (SELECT coalesce(max(position) + 1, 0) FROM inventory_input_inventories WHERE inventory_id = $1)) ON CONFLICT DO NOTHING`, pid, cid)
@@ -368,7 +369,7 @@ func registerInventories() {
 			"host_filter": func(c *Ctx, value string, arg ArgFunc) (string, error) { return SmartFilterSQL(c, value, arg) },
 		},
 		Fields: []*Field{
-			{Name: "inventory", Type: api.TFK, Ref: "inventories", Required: true},
+			{Name: "inventory", Type: api.TFK, Ref: "inventories", Owner: "change", Required: true},
 			{Name: "enabled", Type: api.TBool, Default: true, Help: "Is this host online and available for running jobs?"},
 			{Name: "instance_id", Type: api.TString, Default: "", MaxLength: 1024, Help: "The value used by the remote inventory source to uniquely identify the host"},
 			varsField(),
@@ -440,7 +441,7 @@ func registerInventories() {
 		Verbose:  "Group",
 		Ordering: "name",
 		Fields: []*Field{
-			{Name: "inventory", Type: api.TFK, Ref: "inventories", Required: true},
+			{Name: "inventory", Type: api.TFK, Ref: "inventories", Owner: "change", Required: true},
 			varsField(),
 		},
 		Relations: map[string]api.Relation{

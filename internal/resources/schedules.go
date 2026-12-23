@@ -260,8 +260,8 @@ func registerSchedules() {
 			{Name: "next_run", Type: api.TDateTime, ReadOnly: true, Nullable: true, Help: "The next time that the scheduled action will run."},
 			{Name: "timezone", Type: api.TString, ReadOnly: true, Virtual: true},
 			{Name: "until", Type: api.TString, ReadOnly: true, Virtual: true},
-			{Name: "extra_data", Type: api.TJSON, NoFilter: true, Default: map[string]any{}, Redact: RedactEncrypted},
-			{Name: "inventory", Type: api.TFK, Ref: "inventories", Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
+			{Name: "extra_data", Type: api.TJSON, Sensitive: true, Default: map[string]any{}},
+			{Name: "inventory", Type: api.TFK, Ref: "inventories", Owner: api.NoOwner, Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
 			{Name: "scm_branch", Type: api.TString, Nullable: true},
 			{Name: "job_type", Type: api.TChoice, Nullable: true, Choices: labelled("", "---------", "run", "Run", "check", "Check")},
 			{Name: "job_tags", Type: api.TString, Nullable: true},
@@ -269,7 +269,7 @@ func registerSchedules() {
 			{Name: "limit", Type: api.TString, Nullable: true},
 			{Name: "diff_mode", Type: api.TBool, Nullable: true},
 			{Name: "verbosity", Type: api.TChoice, Nullable: true, Choices: verbosityChoices},
-			{Name: "execution_environment", Type: api.TFK, Ref: "execution_environments", Nullable: true},
+			{Name: "execution_environment", Type: api.TFK, Ref: "execution_environments", Owner: api.NoOwner, Nullable: true},
 			{Name: "forks", Type: api.TInt, Nullable: true, Validate: validForks},
 			{Name: "job_slice_count", Type: api.TInt, Nullable: true},
 			{Name: "timeout", Type: api.TInt, Nullable: true},
@@ -343,7 +343,6 @@ func registerSchedules() {
 					o["until"] = r.Until.In(r.Loc).Format("2006-01-02T15:04:05")
 				}
 			}
-			o["extra_data"] = RedactEncrypted(o["extra_data"])
 		},
 		Summary: func(c *Ctx, objs []Obj) error {
 			for _, o := range objs {
@@ -401,6 +400,7 @@ func registerSchedules() {
 				}
 				return nil
 			},
+			ChildPerm: "use",
 			Associate: func(c *Ctx, pid, cid int64) error {
 				_, err := c.DB().Exec(c, "INSERT INTO schedule_credentials (schedule_id, credential_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", pid, cid)
 				return err

@@ -479,11 +479,11 @@ func fieldChanges(res *api.Resource, before, after Obj) []Obj {
 		switch {
 		case f != nil && (f.Type == api.TSecret || f.WriteOnly):
 			out = append(out, secretChange(k, ""))
-		case f != nil && f.Redact != nil:
+		case f != nil && f.Sensitive && (isObj(b) || isObj(a)):
 			bm, _ := b.(map[string]any)
 			am, _ := a.(map[string]any)
-			rb, _ := f.Redact(b).(map[string]any)
-			ra, _ := f.Redact(a).(map[string]any)
+			rb, _ := f.Mask(b).(map[string]any)
+			ra, _ := f.Mask(a).(map[string]any)
 			sub := map[string]bool{}
 			for x := range bm {
 				sub[x] = true
@@ -506,6 +506,8 @@ func fieldChanges(res *api.Resource, before, after Obj) []Obj {
 					out = append(out, Obj{"field": k, "key": x, "before": rb[x], "after": ra[x]})
 				}
 			}
+		case f != nil:
+			out = append(out, Obj{"field": k, "before": f.Mask(b), "after": f.Mask(a)})
 		default:
 			out = append(out, Obj{"field": k, "before": b, "after": a})
 		}
@@ -954,4 +956,9 @@ func registerJobChanges() {
 		res := api.Lookup(name)
 		res.Actions = append(res.Actions, &api.Action{Name: "changes", Methods: []string{"GET"}, Handler: handleJobChanges})
 	}
+}
+
+func isObj(v any) bool {
+	_, ok := v.(map[string]any)
+	return ok
 }

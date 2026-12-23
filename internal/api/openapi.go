@@ -174,7 +174,7 @@ func (a *App) BuildOpenAPI() Obj {
 
 		filterParams := append([]Obj(nil), listParams...)
 		for _, f := range res.Fields {
-			if f.NoFilter || f.Type == TSecret || f.WriteOnly {
+			if f.NoFilter {
 				continue
 			}
 			filterParams = append(filterParams, Obj{"name": f.Name, "in": "query", "required": false,

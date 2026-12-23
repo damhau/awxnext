@@ -148,7 +148,7 @@ func handleCreateSchedule(c *Ctx, w http.ResponseWriter, r *http.Request, job Ob
 	if r.Method == "GET" {
 		shown := Obj{}
 		for k, v := range prompts {
-			shown[k] = RedactEncrypted(v)
+			shown[k] = api.MaskSecrets(v)
 		}
 		if id, ok := api.ID(shown["inventory"]); ok {
 			var name, desc string

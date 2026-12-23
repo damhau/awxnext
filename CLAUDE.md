@@ -101,6 +101,10 @@ CI and the browser:
   passing, remove it from `compat/known-failures.yml`.
 - The roadmap is `docs/ROADMAP.md`, tracked on GitHub as milestones and issues. Keep the two in
   sync.
+- A resource declares its security, and `TestResourcesDecideTheirSecurity` fails until it does:
+  `Sensitive` on a field that can hold a secret, `ChildPerm` on an associable sublist, and
+  `Owner` on a foreign key of a resource without a content type. The full tests also fail if a
+  field that isn't `Sensitive` ends up holding a ciphertext.
 - New dependencies, Go or images, pin an exact version; the latest stable release is fine.
   For Python, use `uv`.
 
