@@ -210,10 +210,10 @@ func ValidateSurveySpec(c *Ctx, raw any, previous map[string]any) (map[string]an
 				} else {
 					return nil, bad(fmt.Sprintf("$encrypted$ is a reserved keyword for password question defaults, survey question %d is type password.", i))
 				}
-			} else if s != "" && !crypto.IsEncrypted(s) {
-				enc, err := c.App.Crypto.Encrypt(s)
+			} else if s != "" {
+				enc, err := c.Seal(s, prevDefaults[v])
 				if err != nil {
-					return nil, err
+					return nil, bad(fmt.Sprintf("Survey question %d: %v", i, err))
 				}
 				qm["default"] = enc
 			}
@@ -338,7 +338,7 @@ func ApplySurvey(c *Ctx, spec map[string]any, answers map[string]any, sc SurveyC
 				continue
 			}
 			secret[v] = true
-			enc, err := c.App.Crypto.Encrypt(val.(string))
+			enc, err := c.Seal(val.(string), "")
 			if err != nil {
 				errs = append(errs, fmt.Sprintf("Could not compute '%s': %v", v, err))
 				continue
@@ -404,10 +404,12 @@ func ApplySurvey(c *Ctx, spec map[string]any, answers map[string]any, sc SurveyC
 				secret[v] = true
 			}
 			if typ == "password" && s != "" {
-				enc, err := c.App.Crypto.Encrypt(s)
-				if err == nil {
-					out[v] = enc
+				enc, err := c.Seal(s, "")
+				if err != nil {
+					errs = append(errs, fmt.Sprintf("'%s': %v", v, err))
+					continue
 				}
+				out[v] = enc
 				continue
 			}
 			out[v] = s

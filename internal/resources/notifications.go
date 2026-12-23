@@ -120,16 +120,13 @@ func checkConfigFields(kind string, fields []configField, cfg map[string]any) (m
 // back keeps the stored value.
 func sealSecret(c *Ctx, out, old map[string]any, key string) error {
 	s, _ := out[key].(string)
-	if s == crypto.Placeholder {
-		s, _ = old[key].(string)
-		out[key] = s
-	}
-	if s == "" || crypto.IsEncrypted(s) {
+	if s == "" {
 		return nil
 	}
-	enc, err := c.App.Crypto.Encrypt(s)
+	stored, _ := old[key].(string)
+	enc, err := c.Seal(s, stored)
 	if err != nil {
-		return err
+		return api.FieldError("notification_configuration", fmt.Sprintf("%s: %v", key, err))
 	}
 	out[key] = enc
 	return nil
@@ -288,7 +285,7 @@ func registerNotifications() {
 		Fields: []*Field{
 			{Name: "organization", Type: api.TFK, Ref: "organizations", Required: true},
 			{Name: "notification_type", Type: api.TChoice, Required: true, Choices: notificationTypeChoices},
-			{Name: "notification_configuration", Type: api.TJSON, Default: map[string]any{}},
+			{Name: "notification_configuration", Type: api.TJSON, Default: map[string]any{}, Redact: RedactEncrypted},
 			{Name: "messages", Type: api.TJSON, Nullable: true, Help: "Optional custom messages for notification template."},
 			folderField(),
 		},

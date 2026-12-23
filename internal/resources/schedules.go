@@ -127,6 +127,24 @@ func seedSchedule(ctx context.Context, app *api.App, ujt int64, name, rule strin
 	return err
 }
 
+// checkSealedVars refuses, among a launch configuration's variables, the
+// ciphertexts it doesn't already hold, and puts back those shown as
+// $encrypted$.
+func checkSealedVars(c *Ctx, field string, given, stored any) error {
+	vs, _ := given.(map[string]any)
+	old, _ := stored.(map[string]any)
+	for k, v := range vs {
+		if prev, _ := old[k].(string); v == crypto.Placeholder && crypto.IsEncrypted(prev) {
+			vs[k] = prev
+			continue
+		}
+		if err := c.CheckSealed(v, old[k]); err != nil {
+			return api.FieldError(field, fmt.Sprintf("%s: %v", k, err))
+		}
+	}
+	return nil
+}
+
 // validateSchedulePrompts checks prompts against the template's ask_* flags and survey.
 func validateSchedulePrompts(c *Ctx, ujt int64, merged Obj, data Obj, old Obj) error {
 	typ := ujtType(c, ujt)
@@ -242,7 +260,7 @@ func registerSchedules() {
 			{Name: "next_run", Type: api.TDateTime, ReadOnly: true, Nullable: true, Help: "The next time that the scheduled action will run."},
 			{Name: "timezone", Type: api.TString, ReadOnly: true, Virtual: true},
 			{Name: "until", Type: api.TString, ReadOnly: true, Virtual: true},
-			{Name: "extra_data", Type: api.TJSON, Default: map[string]any{}},
+			{Name: "extra_data", Type: api.TJSON, Default: map[string]any{}, Redact: RedactEncrypted},
 			{Name: "inventory", Type: api.TFK, Ref: "inventories", Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
 			{Name: "scm_branch", Type: api.TString, Nullable: true},
 			{Name: "job_type", Type: api.TChoice, Nullable: true, Choices: labelled("", "---------", "run", "Run", "check", "Check")},
@@ -291,6 +309,9 @@ func registerSchedules() {
 			for k, v := range data {
 				merged[k] = v
 			}
+			if err := checkSealedVars(c, "extra_data", merged["extra_data"], old["extra_data"]); err != nil {
+				return err
+			}
 			ujt, _ := api.ID(merged["unified_job_template"])
 			if err := validateSchedulePrompts(c, ujt, merged, data, old); err != nil {
 				return err
@@ -322,13 +343,7 @@ func registerSchedules() {
 					o["until"] = r.Until.In(r.Loc).Format("2006-01-02T15:04:05")
 				}
 			}
-			if extra, ok := o["extra_data"].(map[string]any); ok {
-				for k, v := range extra {
-					if s, ok := v.(string); ok && crypto.IsEncrypted(s) {
-						extra[k] = crypto.Placeholder
-					}
-				}
-			}
+			o["extra_data"] = RedactEncrypted(o["extra_data"])
 		},
 		Summary: func(c *Ctx, objs []Obj) error {
 			for _, o := range objs {

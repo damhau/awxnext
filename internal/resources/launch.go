@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/jobs"
 	"github.com/damhau/awxnext/internal/vars"
 )
@@ -500,6 +501,36 @@ type SurveyAnswers struct {
 	Passwords []string
 }
 
+// secretVars adds to names the variables of vs a job is to have decrypted:
+// the password answers, and the secrets the server passed (see WithSealed).
+// Any other ciphertext reaches the job as it is.
+func secretVars(c *Ctx, names, vs map[string]any, passwords []string) map[string]any {
+	if names == nil {
+		names = map[string]any{}
+	}
+	for k, v := range vs {
+		if s, ok := v.(string); ok && crypto.IsEncrypted(s) && (contains(passwords, k) || c.Sealed(s)) {
+			names[k] = crypto.Placeholder
+		}
+	}
+	return names
+}
+
+// withJobSecrets lets c replay the secret variables a job was launched with.
+func withJobSecrets(c *Ctx, job int64) *Ctx {
+	var ev string
+	var names map[string]any
+	if err := c.DB().QueryRow(c, "SELECT extra_vars, survey_passwords FROM unified_jobs WHERE id = $1", job).Scan(&ev, &names); err != nil {
+		return c
+	}
+	all, _ := vars.Parse(ev)
+	secret := map[string]any{}
+	for k := range names {
+		secret[k] = all[k]
+	}
+	return c.WithSealed(secret)
+}
+
 // LaunchJobTemplate validates launch input and creates a pending job.
 func LaunchJobTemplate(c *Ctx, jt Obj, body Obj, launchType string, ov *LaunchOverrides) (int64, Obj, error) {
 	id, _ := api.ID(jt["id"])
@@ -632,9 +663,7 @@ func LaunchJobTemplate(c *Ctx, jt Obj, body Obj, launchType string, ov *LaunchOv
 			base[k] = v
 			launchVarNames = append(launchVarNames, k)
 		}
-		for _, p := range ov.Survey.Passwords {
-			surveyPasswords[p] = "$encrypted$"
-		}
+		surveyPasswords = secretVars(c, nil, ov.Survey.Vars, ov.Survey.Passwords)
 	} else if boolv(jt["survey_enabled"]) && len(spec) > 0 {
 		invID, _ := api.ID(inv)
 		sv, pw, errs := ApplySurvey(c, spec, launchVars, ov.surveyContext(c, jt, invID))
@@ -645,9 +674,7 @@ func LaunchJobTemplate(c *Ctx, jt Obj, body Obj, launchType string, ov *LaunchOv
 			base[k] = v
 			launchVarNames = append(launchVarNames, k)
 		}
-		for _, p := range pw {
-			surveyPasswords[p] = "$encrypted$"
-		}
+		surveyPasswords = secretVars(c, nil, sv, pw)
 		surveyVars := surveyVariables(spec)
 		for k, v := range launchVars {
 			if surveyVars[k] {
@@ -675,6 +702,8 @@ func LaunchJobTemplate(c *Ctx, jt Obj, body Obj, launchType string, ov *LaunchOv
 			ignored["extra_vars"] = launchVars
 		}
 	}
+
+	surveyPasswords = secretVars(c, surveyPasswords, base, nil)
 
 	if err := refuseUnprompted(c, jt, ignored); err != nil {
 		return 0, nil, err
@@ -969,7 +998,7 @@ func handleRelaunch(c *Ctx, w http.ResponseWriter, r *http.Request, job Obj) {
 	}
 	jtNoSurvey["survey_enabled"] = false
 	jtNoSurvey["extra_vars"] = ""
-	newID, _, err := LaunchJobTemplate(c, jtNoSurvey, launchBody, "relaunch", &LaunchOverrides{Trusted: trusted, Credentials: creds,
+	newID, _, err := LaunchJobTemplate(withJobSecrets(c, jid), jtNoSurvey, launchBody, "relaunch", &LaunchOverrides{Trusted: trusted, Credentials: creds,
 		ExtraJob: map[string]any{"job_slice_number": job["job_slice_number"], "job_slice_count": job["job_slice_count"]}})
 	if err != nil {
 		api.WriteError(w, err)

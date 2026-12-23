@@ -569,7 +569,7 @@ func (d *dag) nodeStates(c *Ctx) map[string]any {
 		case n.job == 0:
 			status = "pending"
 		}
-		st := map[string]any{"status": status, "failed": failedStatus(status), "artifacts": redactEncrypted(d.ownArtifacts(c, n)), "job": nil}
+		st := map[string]any{"status": status, "failed": failedStatus(status), "artifacts": RedactEncrypted(d.ownArtifacts(c, n)), "job": nil}
 		if n.job > 0 {
 			st["job"] = n.job
 		}
@@ -622,8 +622,9 @@ func nodeVars(c *Ctx, wf jobs.Row, d *dag, n *wfNode, node Obj) (artifacts, extr
 		}
 	}
 	wfVars, _ := vars.Parse(wf.Str("extra_vars"))
+	secret, _ := wf["survey_passwords"].(map[string]any)
 	for k, v := range wfVars {
-		if s, ok := v.(string); ok && crypto.IsEncrypted(s) {
+		if s, ok := v.(string); ok && secret[k] != nil && crypto.IsEncrypted(s) {
 			if p, err := c.App.Crypto.Decrypt(s); err == nil {
 				v = p
 			}
@@ -654,6 +655,7 @@ func startNode(c *Ctx, m *jobs.Manager, wf jobs.Row, d *dag, n *wfNode) (bool, e
 		return false, err
 	}
 	artifacts, extra := nodeVars(c, wf, d, n, node)
+	c = c.WithSealed(artifacts)
 	art, _ := json.Marshal(artifacts)
 	var env map[string]any
 	if n.when != "" || n.loop != "" {
@@ -711,7 +713,8 @@ func continueLoop(c *Ctx, m *jobs.Manager, wf jobs.Row, d *dag, n *wfNode) (bool
 	if err != nil {
 		return false, err
 	}
-	_, extra := nodeVars(c, wf, d, n, node)
+	artifacts, extra := nodeVars(c, wf, d, n, node)
+	c = c.WithSealed(artifacts)
 	loopVar := n.loopVar
 	if loopVar == "" {
 		loopVar = "item"

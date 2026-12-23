@@ -601,9 +601,9 @@ func edaTokenCreate(c *Ctx, w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, err)
 		return
 	}
-	enc, err := c.App.Crypto.Encrypt(token)
+	enc, err := c.Seal(token, "")
 	if err != nil {
-		api.WriteError(w, err)
+		api.WriteError(w, api.FieldError("token", err.Error()))
 		return
 	}
 	var taken bool

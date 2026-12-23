@@ -467,7 +467,7 @@ func registerJobTemplates() {
 	jobsRes.Serialize = func(c *Ctx, o Obj) {
 		prev(c, o)
 		o["extra_vars"] = maskSurveyPasswords(str(o["extra_vars"]))
-		o["artifacts"] = redactEncrypted(o["artifacts"])
+		o["artifacts"] = RedactEncrypted(o["artifacts"])
 		o["passwords_needed_to_start"] = []string{}
 	}
 	prevSummary := jobsRes.Summary
@@ -652,9 +652,9 @@ func maskSurveyPasswords(ev string) string {
 	return encryptedValueRe.ReplaceAllString(ev, `"$$encrypted$$"`)
 }
 
-// redactEncrypted copies v with its encrypted strings (secret outputs)
+// RedactEncrypted copies v with its encrypted strings (secret outputs)
 // replaced by the placeholder.
-func redactEncrypted(v any) any {
+func RedactEncrypted(v any) any {
 	switch x := v.(type) {
 	case string:
 		if crypto.IsEncrypted(x) {
@@ -663,13 +663,13 @@ func redactEncrypted(v any) any {
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, y := range x {
-			out[k] = redactEncrypted(y)
+			out[k] = RedactEncrypted(y)
 		}
 		return out
 	case []any:
 		out := make([]any, len(x))
 		for i, y := range x {
-			out[i] = redactEncrypted(y)
+			out[i] = RedactEncrypted(y)
 		}
 		return out
 	}

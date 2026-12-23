@@ -73,9 +73,7 @@ func LaunchWorkflowJobTemplate(c *Ctx, wf Obj, body Obj, launchType string, ov *
 		for k, v := range ov.Survey.Vars {
 			base[k] = v
 		}
-		for _, p := range ov.Survey.Passwords {
-			surveyPasswords[p] = "$encrypted$"
-		}
+		surveyPasswords = secretVars(c, nil, ov.Survey.Vars, ov.Survey.Passwords)
 	} else if boolv(wf["survey_enabled"]) && len(spec) > 0 {
 		invID, _ := api.ID(inv)
 		sv, pw, errs := ApplySurvey(c, spec, launchVars, ov.surveyContext(c, wf, invID))
@@ -85,9 +83,7 @@ func LaunchWorkflowJobTemplate(c *Ctx, wf Obj, body Obj, launchType string, ov *
 		for k, v := range sv {
 			base[k] = v
 		}
-		for _, p := range pw {
-			surveyPasswords[p] = "$encrypted$"
-		}
+		surveyPasswords = secretVars(c, nil, sv, pw)
 		surveyVars = surveyVariables(spec)
 	}
 	for k, v := range launchVars {
@@ -105,6 +101,7 @@ func LaunchWorkflowJobTemplate(c *Ctx, wf Obj, body Obj, launchType string, ov *
 			ignored["extra_vars"] = ev
 		}
 	}
+	surveyPasswords = secretVars(c, surveyPasswords, base, nil)
 	if err := refuseUnprompted(c, wf, ignored); err != nil {
 		return 0, nil, err
 	}
@@ -399,7 +396,7 @@ func handleWorkflowRelaunch(c *Ctx, w http.ResponseWriter, r *http.Request, job 
 		}
 		launchBody := passwordFields(normalizeObj(body))
 		launchBody["extra_vars"] = ev
-		newID, _, err := LaunchJobTemplate(c, jtNoSurvey, launchBody, "relaunch", &LaunchOverrides{Trusted: trusted, Credentials: jobCredentialIDs(c, first)})
+		newID, _, err := LaunchJobTemplate(withJobSecrets(c, first), jtNoSurvey, launchBody, "relaunch", &LaunchOverrides{Trusted: trusted, Credentials: jobCredentialIDs(c, first)})
 		if err != nil {
 			api.WriteError(w, err)
 			return
@@ -420,6 +417,9 @@ func handleWorkflowRelaunch(c *Ctx, w http.ResponseWriter, r *http.Request, job 
 	err := c.WithTx(func(c *Ctx) error {
 		var err error
 		if newID, err = jobs.Create(c, c.DB(), values); err != nil {
+			return err
+		}
+		if _, err := c.DB().Exec(c, "UPDATE unified_jobs SET survey_passwords = (SELECT survey_passwords FROM unified_jobs WHERE id = $2) WHERE id = $1", newID, jid); err != nil {
 			return err
 		}
 		if err := copyJobNodes(c, jid, newID); err != nil {

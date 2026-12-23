@@ -390,6 +390,12 @@ What awxnext masks:
   by default (`\u00fc` for `ü`); each of those escaped a second time, as a `to_json` inside a
   `debug` message is; and each line of a multi-line value, such as a private key.
 
+An encrypted value (`$encrypted$v1$…`) is accepted only in the field that already holds it. Sent
+to another credential, notification template, schedule, workflow node, survey or setting, it is
+refused; in a launch's extra variables, it reaches the job as it is. Only password survey answers
+and [secret outputs](workflows.md#secret-outputs) are decrypted for a job. Send `$encrypted$` to
+keep a stored secret.
+
 What it doesn't mask:
 
 - **Values under 4 characters,** such as a PIN, which would hide ordinary text.

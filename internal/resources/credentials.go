@@ -379,6 +379,8 @@ func registerCredentials() {
 					} else {
 						delete(inputs, k)
 					}
+				} else if err := c.CheckSealed(v, oldInputs[k]); err != nil {
+					return inputErrors(map[string][]string{k: {err.Error()}})
 				}
 			}
 			if err := inputErrors(credtypes.ValidateInputs(schema, inputs)); err != nil {

@@ -1028,7 +1028,7 @@ func Copy(c *Ctx, res *Resource, obj Obj, name string) (Obj, error) {
 	}
 	copyData["name"] = name
 	var created Obj
-	err := c.WithTx(func(c *Ctx) error {
+	err := c.WithSealed(obj).WithTx(func(c *Ctx) error {
 		vals, err := Validate(c, res, copyData, true, nil)
 		if err != nil {
 			return err

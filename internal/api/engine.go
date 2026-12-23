@@ -802,6 +802,12 @@ func Validate(c *Ctx, res *Resource, data Obj, create bool, old Obj) (Obj, error
 		if f.Type == TSecret && v == crypto.Placeholder {
 			continue
 		}
+		if f.Type == TSecret {
+			if err := c.CheckSealed(v, old[f.Name]); err != nil {
+				fe.Add(f.Name, err.Error())
+				continue
+			}
+		}
 		cv, err := coerce(c, f, v)
 		if err != nil {
 			fe.Add(f.Name, err.Error())

@@ -80,6 +80,11 @@ func installSettings(app *api.App) {
 					fe.Add(k, err.Error())
 				}
 			}
+			if d.Secret {
+				if err := c.CheckSealed(v, c.App.Settings.Get(c, k)); err != nil {
+					fe.Add(k, err.Error())
+				}
+			}
 		}
 		if err := fe.Err(); err != nil {
 			api.WriteError(w, err)

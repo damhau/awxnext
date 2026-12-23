@@ -276,7 +276,9 @@ func runJob(ctx context.Context, rc *jobs.RunContext) jobs.Result {
 			rc.Out.Emit(jobs.Event{Event: "system_warning", Stdout: "Could not record host summaries: " + serr.Error()})
 		}
 		if ad, ok := oc.Stats["artifact_data"].(map[string]any); ok {
-			update["artifacts"] = ad
+			// The runs that get them decrypt a ciphertext found there: only
+			// sealOutputs makes one.
+			update["artifacts"] = resources.RedactEncrypted(ad)
 		}
 	}
 	if oc != nil && row.Bool("use_fact_cache") {
@@ -459,9 +461,11 @@ func jobExtraVars(ctx context.Context, app *api.App, row jobs.Row, inj *Injectio
 	if err != nil {
 		return nil, err
 	}
-	// Survey password answers are stored encrypted.
+	// The secret ones are stored encrypted. Another ciphertext stays as sent:
+	// decrypting it would give the job a secret copied from elsewhere.
+	secret, _ := row["survey_passwords"].(map[string]any)
 	for k, v := range ev {
-		if s, ok := v.(string); ok && crypto.IsEncrypted(s) {
+		if s, ok := v.(string); ok && secret[k] != nil && crypto.IsEncrypted(s) {
 			if plain, err := app.Crypto.Decrypt(s); err == nil {
 				ev[k] = plain
 				jobs.MaskSecrets(ctx, plain)

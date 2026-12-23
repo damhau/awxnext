@@ -699,7 +699,7 @@ func jobSourceEntries(c *Ctx, s *choiceSource, job int64) ([]sourceEntry, error)
 	if err := c.DB().QueryRow(c, "SELECT artifacts FROM unified_jobs WHERE id = $1", job).Scan(&artifacts); err != nil {
 		return nil, fmt.Errorf("job %d: %v", job, err)
 	}
-	return s.read(redactEncrypted(artifacts).(map[string]any))
+	return s.read(RedactEncrypted(artifacts).(map[string]any))
 }
 
 // testChoiceSourceView lists a source as its admins set it up: a fresh call

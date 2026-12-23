@@ -148,7 +148,7 @@ func handleCreateSchedule(c *Ctx, w http.ResponseWriter, r *http.Request, job Ob
 	if r.Method == "GET" {
 		shown := Obj{}
 		for k, v := range prompts {
-			shown[k] = v
+			shown[k] = RedactEncrypted(v)
 		}
 		if id, ok := api.ID(shown["inventory"]); ok {
 			var name, desc string
@@ -216,7 +216,7 @@ func handleCreateSchedule(c *Ctx, w http.ResponseWriter, r *http.Request, job Ob
 	}
 	schedules := api.Lookup("schedules")
 	var out Obj
-	err = c.WithTx(func(c *Ctx) error {
+	err = withJobSecrets(c, jid).WithTx(func(c *Ctx) error {
 		obj, err := api.Create(c, schedules, data, nil)
 		if err != nil {
 			return err

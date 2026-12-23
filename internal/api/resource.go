@@ -265,7 +265,8 @@ type Ctx struct {
 	// Tx, when set, is used for writes inside a transaction.
 	Tx DBTX
 	// Extra carries request-scoped values between hooks.
-	Extra map[string]any
+	Extra  map[string]any
+	sealed map[string]bool
 }
 
 // DB returns the transaction if one is active, otherwise the pool.

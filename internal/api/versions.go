@@ -227,7 +227,7 @@ func (a *App) handleRevert(c *Ctx, w http.ResponseWriter, r *http.Request) {
 	c.Extra["version_op"] = "revert"
 	c.Extra["version_comment"] = "Reverted to version " + chi.URLParam(r, "version")
 	var updated Obj
-	err = c.WithTx(func(c *Ctx) error {
+	err = c.WithSealed(snap).WithTx(func(c *Ctx) error {
 		vals, err := Validate(c, res, data, false, obj)
 		if err != nil {
 			return err

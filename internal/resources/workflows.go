@@ -24,7 +24,7 @@ var unifiedJobTypes = map[string]string{"job_template": "job", "project": "proje
 // nodePromptFields are the launch prompts saved on workflow nodes.
 func nodePromptFields() []*Field {
 	return []*Field{
-		{Name: "extra_data", Type: api.TJSON, Default: map[string]any{}},
+		{Name: "extra_data", Type: api.TJSON, Default: map[string]any{}, Redact: RedactEncrypted},
 		{Name: "inventory", Type: api.TFK, Ref: "inventories", Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
 		{Name: "scm_branch", Type: api.TString, Nullable: true},
 		{Name: "job_type", Type: api.TChoice, Nullable: true, Choices: labelled("", "---------", "run", "Run", "check", "Check")},
@@ -327,6 +327,9 @@ func registerWorkflows() {
 			for k, v := range data {
 				merged[k] = v
 			}
+			if err := checkSealedVars(c, "extra_data", merged["extra_data"], old["extra_data"]); err != nil {
+				return err
+			}
 			exprs := map[string]string{}
 			for _, f := range []string{"when", "loop"} {
 				if v, ok := data[f]; ok {
@@ -365,7 +368,8 @@ func registerWorkflows() {
 			}
 			return validateSchedulePrompts(c, ujt, merged, data, old)
 		},
-		Summary: nodeSummary("workflow_job_template_node_edges"),
+		Serialize: func(c *Ctx, o Obj) { o["extra_data"] = RedactEncrypted(o["extra_data"]) },
+		Summary:   nodeSummary("workflow_job_template_node_edges"),
 	})
 	for _, kind := range edgeKinds {
 		kind := kind
@@ -566,6 +570,9 @@ func registerWorkflows() {
 				return "TRUE"
 			}
 			return "t.workflow_job_id IN (SELECT t.id FROM unified_jobs t WHERE t.type = 'workflow_job' AND (" + api.Lookup("workflow_jobs").View(c, arg) + "))"
+		},
+		Serialize: func(c *Ctx, o Obj) {
+			o["extra_data"], o["loop_items"] = RedactEncrypted(o["extra_data"]), RedactEncrypted(o["loop_items"])
 		},
 		Summary: func(c *Ctx, objs []Obj) error {
 			if err := nodeSummary("workflow_job_node_edges")(c, objs); err != nil {

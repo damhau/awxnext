@@ -416,6 +416,9 @@ func launchBulkJob(c *Ctx, body Obj) (int64, error) {
 			}
 			n.data["extra_data"] = ev
 		}
+		if err := checkSealedVars(c, "extra_data", n.data["extra_data"], nil); err != nil {
+			return 0, err
+		}
 		for _, f := range []string{"credentials", "labels", "instance_groups"} {
 			list, ok := jm[f].([]any)
 			if !ok {
