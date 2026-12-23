@@ -12,8 +12,8 @@ differences:
     reason: AWX's managed execution environment maps onto awxnext's own.
   - match: execution_environments/None/AWX EE (latest)/*
     reason: The install creates this one. A global execution environment of the same name is kept, with a warning.
-  - match: instance_groups/default/is_container_group
-    reason: awxnext's default group is its own, and how it runs jobs is the install's choice.
+  - match: instance_groups/default/policy_instance_percentage
+    reason: On the chart, default is a container group on both. AWX keeps the 100 its installer sets, which has no effect on one; awxnext shows 0.
   - match: credential_types/cloud/*/injectors
     reason: AWX builds the injectors of these types in code and shows {}; awxnext keeps them in the type.
   - match: credential_types/external/Microsoft Azure Key Vault/inputs
