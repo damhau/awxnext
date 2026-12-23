@@ -994,8 +994,9 @@ func CatalogJobFinished(ctx context.Context, m *jobs.Manager, job jobs.Row) {
 	case "canceled":
 		status = requestCanceled
 	}
-	setRequestStatus(ctx, m, job, status)
+	// The deployment first: whoever sees the request successful reads it next.
 	deploymentJobFinished(ctx, m.App, job)
+	setRequestStatus(ctx, m, job, status)
 }
 
 func setRequestStatus(ctx context.Context, m *jobs.Manager, job jobs.Row, status string) {
