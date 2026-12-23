@@ -879,6 +879,9 @@ func Insert(c *Ctx, res *Resource, vals Obj) (Obj, error) {
 			return nil, ErrForbidden
 		}
 	}
+	if err := checkCredentialRefs(c, res, nil, vals); err != nil {
+		return nil, err
+	}
 	var obj Obj
 	err := c.WithTx(func(c *Ctx) error {
 		if res.BeforeSave != nil {
@@ -1050,6 +1053,24 @@ func checkManaged(c *Ctx, res *Resource, obj Obj) error {
 	return Detail(409, fmt.Sprintf("This %s is managed by %s. Change it at the source.", strings.ToLower(res.Verbose), owner))
 }
 
+// checkCredentialRefs requires use of each credential vals newly names: the
+// object sends its secrets where its owner chooses.
+func checkCredentialRefs(c *Ctx, res *Resource, old, vals Obj) error {
+	for _, f := range res.Fields {
+		if f.Type != TFK || f.Ref != "credentials" || f.ReadOnly || f.Virtual {
+			continue
+		}
+		v, ok := vals[f.Name]
+		if !ok || v == nil || old != nil && equalValues(old[f.Name], v) {
+			continue
+		}
+		if err := RequirePermID(c, f.Name, "credentials", v, "use"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // checkMove requires add permission at the destination of an object moving to
 // another organization or folder, whatever the resource's CanChange allows.
 func checkMove(c *Ctx, res *Resource, old, vals, merged Obj) error {
@@ -1101,6 +1122,9 @@ func Apply(c *Ctx, res *Resource, old Obj, vals Obj) (Obj, error) {
 		}
 	}
 	if err := checkMove(c, res, old, vals, merged); err != nil {
+		return nil, err
+	}
+	if err := checkCredentialRefs(c, res, old, vals); err != nil {
 		return nil, err
 	}
 	if err := checkFolder(c, res, merged); err != nil {
