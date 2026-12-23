@@ -88,9 +88,9 @@ func (a *api) wait(path string, timeout time.Duration) map[string]any {
 	}
 }
 
-// With the chart's defaults, a job that runs on a replica finds no service
-// account token.
-func TestDefaultInstallHasNoToken(t *testing.T) {
+// With the chart's defaults, a job whose template names no instance group runs
+// in a pod of its own, where it finds no service account token.
+func TestDefaultJobPodHasNoToken(t *testing.T) {
 	a := connect(t, "AWXNEXT_TEST_KIND_DEFAULT_URL")
 	suffix := fmt.Sprint(time.Now().UnixNano())
 	org := a.create("organizations/", map[string]any{"name": "kind-default-" + suffix})
@@ -108,8 +108,8 @@ func TestDefaultInstallHasNoToken(t *testing.T) {
 		"module_args": "find /var/run/secrets /run/secrets -name token 2>/dev/null; echo searched as $(id -u)"})
 	job := a.wait(fmt.Sprintf("ad_hoc_commands/%d/", id), 5*time.Minute)
 	_, _, stdout := a.call("GET", fmt.Sprintf("ad_hoc_commands/%d/stdout/?format=txt", id), nil)
-	if job["status"] != "successful" || job["execution_node"] == "" || !strings.Contains(stdout, "searched as ") {
-		t.Fatalf("command on a replica: %v on %q: %v\n%s", job["status"], job["execution_node"], job["job_explanation"], stdout)
+	if job["status"] != "successful" || job["execution_node"] != "" || !strings.Contains(stdout, "searched as ") {
+		t.Fatalf("command in a pod: %v on %q: %v\n%s", job["status"], job["execution_node"], job["job_explanation"], stdout)
 	}
 	if strings.Contains(stdout, "secrets/") {
 		t.Errorf("the job can read a service account token:\n%s", stdout)

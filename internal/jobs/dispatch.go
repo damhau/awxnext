@@ -376,8 +376,18 @@ func (m *Manager) place(ctx context.Context, row Row, sp *TypeSpec, impact int) 
 			return &placement{executionNode: best.hostname, controllerNode: ctl, groupID: &gid}, "", nil
 		}
 	}
+	if !sp.ControlPlane {
+		var runs bool
+		if err := m.DB().QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM instance_groups WHERE id = ANY($1) AND is_container_group)
+			OR EXISTS (SELECT 1 FROM instance_group_instances gi JOIN instances i ON i.id = gi.instance_id
+				WHERE gi.instance_group_id = ANY($1) AND i.node_type IN ('execution', 'hybrid'))`, groups).Scan(&runs); err == nil && !runs {
+			return nil, noExecutionNode, nil
+		}
+	}
 	return nil, "Waiting for capacity in the job's instance groups.", nil
 }
+
+const noExecutionNode = "None of the job's instance groups can run playbooks: they hold no execution node and are not container groups."
 
 // controlTaskImpact is AWX_CONTROL_NODE_TASK_IMPACT's default: the forks a
 // control plane task counts for against its group's max_forks.

@@ -51,6 +51,10 @@ type Config struct {
 	// and lets a node deleted that way register again (AWX's
 	// AWX_AUTO_DEPROVISION_INSTANCES): on Kubernetes, pod names never come back.
 	AutoDeprovisionInstances bool
+	// JobPods, as AWX does on Kubernetes, keeps playbooks off the control
+	// nodes: "true" registers this node as a control node and makes default a
+	// container group, "false" undoes both, empty leaves them as they are.
+	JobPods string
 }
 
 func Load() *Config {
@@ -75,6 +79,7 @@ func Load() *Config {
 		MetricsToken:     env("AWXNEXT_METRICS_TOKEN", ""),
 		LogFormat:        env("AWXNEXT_LOG_FORMAT", "text"),
 		LogLevel:         env("AWXNEXT_LOG_LEVEL", "info"),
+		JobPods:          env("AWXNEXT_JOB_PODS", ""),
 		ShimImage:        env("AWXNEXT_SHIM_IMAGE", "ghcr.io/damhau/awxnext:latest"),
 	}
 	c.AutoDeprovisionInstances, _ = strconv.ParseBool(os.Getenv("AWXNEXT_AUTO_DEPROVISION_INSTANCES"))

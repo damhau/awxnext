@@ -43,12 +43,16 @@ func Install(app *api.App) {
 // without the errors of an earlier check or of being found lost.
 func registerNode(ctx context.Context, db api.DBTX, app *api.App, node string) error {
 	cpu, mem, cpuCap, memCap := ControlNodeResources(app)
+	kind := "hybrid"
+	if app.Cfg.JobPods == "true" {
+		kind = "control"
+	}
 	_, err := db.Exec(ctx, `INSERT INTO instances (hostname, node_type, node_state, cpu, memory, cpu_capacity, mem_capacity, capacity, managed, version, last_seen, internal_url)
-		VALUES ($1, 'hybrid', 'ready', $4, $5, $6, $7, greatest($6::int, $7::int), true, $2, now(), $3)
-		ON CONFLICT (hostname) DO UPDATE SET last_seen = now(), node_state = 'ready', errors = '', version = EXCLUDED.version,
+		VALUES ($1, $8, 'ready', $4, $5, $6, $7, greatest($6::int, $7::int), true, $2, now(), $3)
+		ON CONFLICT (hostname) DO UPDATE SET node_type = CASE WHEN $9 THEN EXCLUDED.node_type ELSE instances.node_type END, last_seen = now(), node_state = 'ready', errors = '', version = EXCLUDED.version,
 			internal_url = EXCLUDED.internal_url, cpu = EXCLUDED.cpu, memory = EXCLUDED.memory, cpu_capacity = EXCLUDED.cpu_capacity,
 			mem_capacity = EXCLUDED.mem_capacity, capacity = `+capacity.SQL("EXCLUDED.cpu_capacity", "EXCLUDED.mem_capacity"),
-		node, api.ProductVersion, app.Cfg.InternalURL, cpu, mem, cpuCap, memCap)
+		node, api.ProductVersion, app.Cfg.InternalURL, cpu, mem, cpuCap, memCap, kind, app.Cfg.JobPods != "")
 	return err
 }
 

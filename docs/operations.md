@@ -85,15 +85,17 @@ the admin password and, with the bundled PostgreSQL, its password, in the secret
 - your own master key: `--set secretKey.existingSecret=awxnext-master-key` (key `secret-key`), or
   a KMS (Vault Transit, Azure Key Vault) through `env`;
 - `replicaCount: 2` or more (see [High availability](#high-availability));
-- jobs in container groups: `--set containerGroups.rbac=true`, then create an instance group
-  with **Container group** checked and no credential: the chart's service account runs the job
-  pods in the release's namespace. The hub needs it too, to read collection docs in pods. Run
-  every job in container groups then: one that runs on a replica can read the service account's
-  token, and with it create a pod that reads the release's secrets, the master key included.
-  Off, the default, the replicas have no token;
+- jobs: nothing to set up. As in AWX, each playbook runs in a pod of its own, in the release's
+  namespace, created with the chart's service account: the `default` instance group is a
+  container group, and the replicas are control nodes, which run project updates and system
+  jobs only. An instance group of yours that holds only replicas runs nothing: its jobs wait.
+  Only superusers and an instance group's admins set its pod spec, which can mount any secret
+  of the namespace. With `--set containerGroups.rbac=false` the replicas run the playbooks and
+  have no Kubernetes token; container groups then need a Kubernetes credential, and the hub
+  reads no collection docs in pods;
 - a login to Vault with the pod's Kubernetes token: `--set serviceAccount.mountToken=true`,
-  which jobs that run on the replicas can read too.
-  Jobs that run on the replicas themselves (runtime `none`) run as the server's user there:
+  which playbooks can read too when they run on the replicas.
+  Playbooks that run on the replicas (runtime `none`) run as the server's user there:
   the chart's `emptyDir` is writable by others, so job users are refused (README, "Job
   isolation").
 

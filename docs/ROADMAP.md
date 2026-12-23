@@ -2355,9 +2355,9 @@ an object the user can't view matches nothing, and the compat suites pass.
 On the default chart, jobs run in the control container next to a service
 account token that can create pods, and so can reach the release's secret:
 the master key and the database URL (SEC-04, high). The permanent instance
-uses these defaults. Job users in the chart, container groups by default, or
-the token only with container groups: the owner chooses when the task
-starts.
+uses these defaults. The owner chose AWX's way: by default every playbook
+runs in a pod of its own, in the same namespace and with nothing to set up,
+and the replicas are control nodes, which run none.
 
 **Done when:** on the default chart in kind, a job can't use a service
 account token, container groups still work, and the docs name what remains.

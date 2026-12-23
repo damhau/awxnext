@@ -46,9 +46,8 @@ The chart (`deploy/helm/awxnext`) runs the all-in-one image:
   (`postgresql.external.existingSecret`, the URL under `url`);
 - the master key generated into a kept secret, or `secretKey.existingSecret` (key `secret-key`);
 - `ingress.enabled`, `ingress.host`, `ingress.tls`;
-- a service account and, with `containerGroups.rbac`, off by default, its token and a Role
-  letting container groups without a Kubernetes credential run their job pods in the release's
-  namespace;
+- every playbook in a pod of its own in the release's namespace, as AWX does, created with the
+  chart's service account (`containerGroups.rbac`); the replicas run none;
 - the migrations as a Job before each upgrade (`migrations.enabled`);
 - an optional remote execution node (`agent.enabled`, with its instance's token in
   `agent.tokenSecret`).
@@ -116,10 +115,10 @@ run as the server's user with a warning at start), `users` (the server does not 
 without them) or `off`. The helper does not work where no_new_privs is set on the server
 (`allowPrivilegeEscalation: false`, Docker's `no-new-privileges`), and job users are refused
 where a directory above the jobs or projects directories is writable by others, such as the
-Helm chart's `emptyDir` volume (0777): on Kubernetes, run jobs in container groups. Without
+Helm chart's `emptyDir` volume (0777): the chart runs them in pods instead. Without
 job users, use `none` for one trusted team only: a job can read the files of other running
 jobs, change project checkouts, and use the service account token of its pod where one is
-mounted (the chart's `containerGroups.rbac` and `serviceAccount.mountToken`). Otherwise run jobs in containers
+mounted (the chart's `serviceAccount.mountToken`). Otherwise run jobs in containers
 (`podman`, `docker`), on remote execution nodes or in container groups. The server logs a
 warning at start when jobs run as its own user or with the Compose example secrets.
 
