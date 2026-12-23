@@ -103,7 +103,7 @@ func ResolveCredential(ctx context.Context, app *api.App, id int64) (*ResolvedCr
 		return nil, err
 	}
 	rc.Inputs = map[string]any{}
-	for k, v := range inputs {
+	for k, v := range crypto.Load(app.Crypto, crypto.At("credentials", "inputs", id), inputs) {
 		if s, ok := v.(string); ok && crypto.IsEncrypted(s) {
 			plain, err := app.Crypto.Decrypt(s)
 			if err != nil {

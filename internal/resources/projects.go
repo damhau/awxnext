@@ -65,7 +65,7 @@ func LaunchProjectUpdate(c *Ctx, project Obj, launchType, jobType, branch string
 		values["created_by_id"] = c.User.UserID
 		values["modified_by_id"] = c.User.UserID
 	}
-	id, err := jobs.Create(c, c.DB(), values)
+	id, err := jobs.Create(c, c.App, c.DB(), values)
 	if err != nil {
 		return 0, err
 	}

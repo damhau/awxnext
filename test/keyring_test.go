@@ -49,6 +49,8 @@ func localKEK(t *testing.T, secret string) crypto.KEK {
 	return k
 }
 
+var secretPlace = crypto.At("credentials", "inputs", 1)
+
 func TestKeyringRotationAndReplicas(t *testing.T) {
 	pool := freshDB(t)
 	ctx := context.Background()
@@ -61,17 +63,17 @@ func TestKeyringRotationAndReplicas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, _ := a.Encrypt("hunter2")
+	old, _ := a.SealAt(secretPlace, "hunter2")
 	if _, err := a.Rotate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	fresh, _ := a.Encrypt("hunter3")
+	fresh, _ := a.SealAt(secretPlace, "hunter3")
 	if strings.Split(old, "$")[3] == strings.Split(fresh, "$")[3] {
 		t.Fatal("rotation did not change the data key")
 	}
 	for _, box := range []*crypto.Box{a, b} {
 		for ct, want := range map[string]string{old: "hunter2", fresh: "hunter3"} {
-			got, err := box.Decrypt(ct)
+			got, err := box.OpenAt(secretPlace, ct)
 			if err != nil || got != want {
 				t.Fatalf("decrypt: %q %v", got, err)
 			}
@@ -103,7 +105,7 @@ func TestKeyringEscrowRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ct, _ := box.Encrypt("precious")
+	ct, _ := box.SealAt(secretPlace, "precious")
 	bundle, err := box.Export(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +119,7 @@ func TestKeyringEscrowRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := restored.Decrypt(ct); err != nil || got != "precious" {
+	if got, err := restored.OpenAt(secretPlace, ct); err != nil || got != "precious" {
 		t.Fatalf("recovered decrypt: %q %v", got, err)
 	}
 }
@@ -129,7 +131,7 @@ func TestKeyringRewrap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ct, _ := box.Encrypt("migrate-me")
+	ct, _ := box.SealAt(secretPlace, "migrate-me")
 	if err := box.Rewrap(ctx, localKEK(t, "new")); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +142,7 @@ func TestKeyringRewrap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := nb.Decrypt(ct); got != "migrate-me" {
+	if got, _ := nb.OpenAt(secretPlace, ct); got != "migrate-me" {
 		t.Fatalf("decrypt after rewrap: %q", got)
 	}
 }

@@ -53,7 +53,7 @@ func projectProxy(c *Ctx, id any) (string, error) {
 	if enc == "" {
 		return "", nil
 	}
-	return c.App.Crypto.Decrypt(enc)
+	return c.App.Crypto.Decrypt(crypto.Load(c.App.Crypto, crypto.At("unified_job_templates", "scm_proxy", id), enc))
 }
 
 func edaProjectIn(c *Ctx, body, old Obj) (Obj, error) {

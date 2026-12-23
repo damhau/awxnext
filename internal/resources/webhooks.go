@@ -88,6 +88,9 @@ func ensureWebhookKey(c *Ctx, obj Obj) error {
 	if err != nil {
 		return err
 	}
+	if enc, err = crypto.Store(c.App.Crypto, crypto.At("unified_job_templates", "webhook_key", obj["id"]), enc); err != nil {
+		return err
+	}
 	_, err = c.DB().Exec(c, "UPDATE unified_job_templates SET webhook_key = $2 WHERE id = $1 AND webhook_key = ''", obj["id"], enc)
 	return err
 }
@@ -96,7 +99,7 @@ func webhookKey(c *Ctx, id any) string {
 	var key string
 	c.DB().QueryRow(c, "SELECT webhook_key FROM unified_job_templates WHERE id = $1", id).Scan(&key)
 	if crypto.IsEncrypted(key) {
-		if plain, err := c.App.Crypto.Decrypt(key); err == nil {
+		if plain, err := c.App.Crypto.Decrypt(crypto.Load(c.App.Crypto, crypto.At("unified_job_templates", "webhook_key", id), key)); err == nil {
 			return plain
 		}
 		return ""
@@ -116,6 +119,10 @@ func handleWebhookKey(c *Ctx, w http.ResponseWriter, r *http.Request, obj Obj) {
 	key := generateWebhookKey()
 	enc, err := c.App.Crypto.Encrypt(key)
 	if err != nil {
+		api.WriteError(w, err)
+		return
+	}
+	if enc, err = crypto.Store(c.App.Crypto, crypto.At("unified_job_templates", "webhook_key", obj["id"]), enc); err != nil {
 		api.WriteError(w, err)
 		return
 	}

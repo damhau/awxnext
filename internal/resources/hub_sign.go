@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/hubsign"
 )
 
@@ -47,9 +48,16 @@ func ensureSigningKey(ctx context.Context, app *api.App) error {
 	if err != nil {
 		return err
 	}
-	_, err = app.DB.Exec(ctx, `INSERT INTO collection_signing_keys (name, description, fingerprint, algorithm, public_key, private_key, active)
-		VALUES ($1, $2, $3, $4, $5, $6, true) ON CONFLICT (active) WHERE active DO NOTHING`,
-		defaultSigningKeyName, "Made by awxnext for its first signature.", k.Fingerprint, k.Algorithm, k.PublicKey, private)
+	id, err := api.ReserveID(ctx, app.DB, "collection_signing_keys")
+	if err != nil {
+		return err
+	}
+	if private, err = crypto.Store(app.Crypto, crypto.At("collection_signing_keys", "private_key", id), private); err != nil {
+		return err
+	}
+	_, err = app.DB.Exec(ctx, `INSERT INTO collection_signing_keys (id, name, description, fingerprint, algorithm, public_key, private_key, active)
+		VALUES ($7, $1, $2, $3, $4, $5, $6, true) ON CONFLICT (active) WHERE active DO NOTHING`,
+		defaultSigningKeyName, "Made by awxnext for its first signature.", k.Fingerprint, k.Algorithm, k.PublicKey, private, id)
 	return err
 }
 
@@ -73,7 +81,7 @@ func loadHubSigner(ctx context.Context, app *api.App, db api.DBTX) (*hubSigner, 
 	if err != nil {
 		return nil, err
 	}
-	if s.private, err = app.Crypto.Decrypt(private); err != nil {
+	if s.private, err = app.Crypto.Decrypt(crypto.Load(app.Crypto, crypto.At("collection_signing_keys", "private_key", s.id), private)); err != nil {
 		return nil, fmt.Errorf("unwrapping the hub's signing key: %w", err)
 	}
 	s.userID = keyUserID(name, email)

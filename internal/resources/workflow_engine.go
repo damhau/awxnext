@@ -127,9 +127,10 @@ func loadDAG(c *Ctx, wfID int64) (*dag, error) {
 			rows.Close()
 			return nil, err
 		}
+		n.artifacts = crypto.Load(c.App.Crypto, crypto.At("workflow_job_nodes", "ancestor_artifacts", n.id), n.artifacts)
 		if items != nil && n.job == 0 {
 			n.expanded = true
-			json.Unmarshal(items, &n.items)
+			json.Unmarshal(crypto.Load(c.App.Crypto, crypto.At("workflow_job_nodes", "loop_items", n.id), items), &n.items)
 		}
 		d.nodes[n.id] = n
 		d.order = append(d.order, n.id)
@@ -429,7 +430,7 @@ func idList(c *Ctx, sql string, args ...any) ([]int64, error) {
 }
 
 func processWorkflow(c *Ctx, m *jobs.Manager, wfID int64) error {
-	wf, err := jobs.LoadRow(c, m.DB(), wfID)
+	wf, err := jobs.LoadRow(c, m.App, wfID)
 	if err != nil {
 		return err
 	}
@@ -531,7 +532,7 @@ func (d *dag) ownArtifacts(c *Ctx, n *wfNode) map[string]any {
 	for _, id := range jobIDs {
 		var art map[string]any
 		c.DB().QueryRow(c, "SELECT artifacts FROM unified_jobs WHERE id = $1", id).Scan(&art)
-		for k, v := range art {
+		for k, v := range crypto.Load(c.App.Crypto, crypto.At("unified_jobs", "artifacts", id), art) {
 			out[k] = v
 		}
 	}
@@ -596,7 +597,7 @@ func workflowAncestry(c *Ctx, wfID int64) []int64 {
 
 // nodeVars returns the artifacts passed down to a node and the variables its
 // job gets: node extra_data < ancestor artifacts < workflow extra vars.
-func nodeVars(c *Ctx, wf jobs.Row, d *dag, n *wfNode, node Obj) (artifacts, extra map[string]any) {
+func nodeVars(c *Ctx, wf jobs.Row, d *dag, n *wfNode, node Obj) (artifacts, extra map[string]any, err error) {
 	artifacts = map[string]any{}
 	if len(n.parents) > 0 {
 		artifacts = nodeAncestorArtifacts(c, d, n)
@@ -609,8 +610,8 @@ func nodeVars(c *Ctx, wf jobs.Row, d *dag, n *wfNode, node Obj) (artifacts, extr
 	if ed, ok := node["extra_data"].(map[string]any); ok {
 		for k, v := range ed {
 			if s, ok := v.(string); ok && crypto.IsEncrypted(s) {
-				if p, err := c.App.Crypto.Decrypt(s); err == nil {
-					v = p
+				if v, err = c.App.Crypto.Decrypt(s); err != nil {
+					return nil, nil, fmt.Errorf("the node's variable %s: %w", k, err)
 				}
 			}
 			extra[k] = v
@@ -625,13 +626,13 @@ func nodeVars(c *Ctx, wf jobs.Row, d *dag, n *wfNode, node Obj) (artifacts, extr
 	secret, _ := wf["survey_passwords"].(map[string]any)
 	for k, v := range wfVars {
 		if s, ok := v.(string); ok && secret[k] != nil && crypto.IsEncrypted(s) {
-			if p, err := c.App.Crypto.Decrypt(s); err == nil {
-				v = p
+			if v, err = c.App.Crypto.Decrypt(s); err != nil {
+				return nil, nil, fmt.Errorf("the workflow's variable %s: %w", k, err)
 			}
 		}
 		extra[k] = v
 	}
-	return artifacts, extra
+	return artifacts, extra, nil
 }
 
 // exprEnv is what node conditions and loops see: the node's variables, the
@@ -654,9 +655,16 @@ func startNode(c *Ctx, m *jobs.Manager, wf jobs.Row, d *dag, n *wfNode) (bool, e
 	if err != nil {
 		return false, err
 	}
-	artifacts, extra := nodeVars(c, wf, d, n, node)
+	artifacts, extra, err := nodeVars(c, wf, d, n, node)
+	if err != nil {
+		return true, failNode(c, m, wf, n, "{}", "The node's variables could not be read: "+err.Error())
+	}
 	c = c.WithSealed(artifacts)
-	art, _ := json.Marshal(artifacts)
+	kept, err := crypto.Store(c.App.Crypto, crypto.At("workflow_job_nodes", "ancestor_artifacts", n.id), artifacts)
+	if err != nil {
+		return false, err
+	}
+	art, _ := json.Marshal(kept)
 	var env map[string]any
 	if n.when != "" || n.loop != "" {
 		env = exprEnv(c, wf, d, extra)
@@ -678,7 +686,11 @@ func startNode(c *Ctx, m *jobs.Manager, wf jobs.Row, d *dag, n *wfNode) (bool, e
 		if err != nil {
 			return true, failNode(c, m, wf, n, string(art), "The node's loop could not be evaluated: "+err.Error())
 		}
-		b, _ := json.Marshal(items)
+		kept, err := crypto.Store(c.App.Crypto, crypto.At("workflow_job_nodes", "loop_items", n.id), items)
+		if err != nil {
+			return false, err
+		}
+		b, _ := json.Marshal(kept)
 		if _, err := c.DB().Exec(c, "UPDATE workflow_job_nodes SET loop_items = $2, ancestor_artifacts = $3, modified = now() WHERE id = $1", n.id, string(b), string(art)); err != nil {
 			return false, err
 		}
@@ -713,7 +725,10 @@ func continueLoop(c *Ctx, m *jobs.Manager, wf jobs.Row, d *dag, n *wfNode) (bool
 	if err != nil {
 		return false, err
 	}
-	artifacts, extra := nodeVars(c, wf, d, n, node)
+	artifacts, extra, err := nodeVars(c, wf, d, n, node)
+	if err != nil {
+		return false, err
+	}
 	c = c.WithSealed(artifacts)
 	loopVar := n.loopVar
 	if loopVar == "" {
@@ -790,7 +805,7 @@ func createFailedJob(c *Ctx, n *wfNode, explanation string) (int64, error) {
 	if typ == "" {
 		typ = "job"
 	}
-	return jobs.Create(c, c.DB(), map[string]any{"type": typ, "name": name, "unified_job_template_id": n.ujt, "status": "failed",
+	return jobs.Create(c, c.App, c.DB(), map[string]any{"type": typ, "name": name, "unified_job_template_id": n.ujt, "status": "failed",
 		"failed": true, "launch_type": "workflow", "job_explanation": explanation, "started": time.Now(), "finished": time.Now()})
 }
 
@@ -898,7 +913,7 @@ func launchNode(c *Ctx, wf jobs.Row, n *wfNode, node Obj, extra map[string]any) 
 		}
 		return LaunchSystemJob(c, tpl, ed, "workflow")
 	case "workflow_approval_template":
-		id, err := jobs.Create(c, c.DB(), map[string]any{"type": "workflow_approval", "name": tpl["name"], "description": tpl["description"],
+		id, err := jobs.Create(c, c.App, c.DB(), map[string]any{"type": "workflow_approval", "name": tpl["name"], "description": tpl["description"],
 			"unified_job_template_id": n.ujt, "approval_timeout": tpl["timeout"], "status": "pending", "launch_type": "workflow"})
 		if err != nil {
 			return 0, err

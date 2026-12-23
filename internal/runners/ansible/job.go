@@ -59,14 +59,16 @@ func Register() {
 }
 
 // LoadStartArgs decrypts a job's start_args.
-func LoadStartArgs(app *api.App, row jobs.Row) resources.StartArgs {
+func LoadStartArgs(app *api.App, row jobs.Row) (resources.StartArgs, error) {
 	var sa resources.StartArgs
 	if enc := row.Str("start_args"); enc != "" {
-		if plain, err := app.Crypto.Decrypt(enc); err == nil {
-			json.Unmarshal([]byte(plain), &sa)
+		plain, err := app.Crypto.Decrypt(enc)
+		if err != nil {
+			return sa, fmt.Errorf("the job's launch passwords: %w", err)
 		}
+		json.Unmarshal([]byte(plain), &sa)
 	}
-	return sa
+	return sa, nil
 }
 
 func systemCtx(ctx context.Context, app *api.App) *api.Ctx {
@@ -171,7 +173,10 @@ func runJob(ctx context.Context, rc *jobs.RunContext) jobs.Result {
 		return fail("Inventory: " + err.Error())
 	}
 
-	sa := LoadStartArgs(app, row)
+	sa, err := LoadStartArgs(app, row)
+	if err != nil {
+		return fail(err.Error())
+	}
 	rc.Out.Mask(slices.Collect(maps.Values(sa.CredentialPasswords))...)
 	creds, err := jobCredentials(ctx, app, id)
 	if err != nil {
@@ -466,11 +471,15 @@ func jobExtraVars(ctx context.Context, app *api.App, row jobs.Row, inj *Injectio
 	secret, _ := row["survey_passwords"].(map[string]any)
 	for k, v := range ev {
 		if s, ok := v.(string); ok && secret[k] != nil && crypto.IsEncrypted(s) {
-			if plain, err := app.Crypto.Decrypt(s); err == nil {
-				ev[k] = plain
-				jobs.MaskSecrets(ctx, plain)
+			plain, err := app.Crypto.Decrypt(s)
+			if err != nil {
+				return nil, fmt.Errorf("variable %s: %w", k, err)
 			}
+			ev[k] = plain
+			jobs.MaskSecrets(ctx, plain)
+			continue
 		}
+		ev[k] = crypto.Bare(v)
 	}
 	for k, v := range awxVars(ctx, app, row) {
 		ev[k] = v

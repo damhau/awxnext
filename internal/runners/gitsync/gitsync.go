@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/jobs"
 	"github.com/damhau/awxnext/internal/projectscan"
 	"github.com/damhau/awxnext/internal/resources"
@@ -416,7 +417,7 @@ func ProjectHTTP(ctx context.Context, app *api.App, src *Source) error {
 		return err
 	}
 	if proxy != "" {
-		plain, err := app.Crypto.Decrypt(proxy)
+		plain, err := app.Crypto.Decrypt(crypto.Load(app.Crypto, crypto.At("unified_job_templates", "scm_proxy", src.ProjectID), proxy))
 		if err != nil {
 			return fmt.Errorf("decrypting the project's proxy: %w", err)
 		}

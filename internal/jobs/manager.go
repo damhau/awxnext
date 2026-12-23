@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/metrics"
 	"github.com/damhau/awxnext/internal/tracing"
 	"github.com/jackc/pgx/v5"
@@ -365,9 +366,12 @@ func (m *Manager) claim(ctx context.Context) {
 	}
 }
 
+// secretColumns are the columns of a job that hold ciphertexts.
+var secretColumns = map[string]bool{"extra_vars": true, "start_args": true, "artifacts": true}
+
 // LoadRow reads all columns of a unified job.
-func LoadRow(ctx context.Context, db *pgxpool.Pool, id int64) (Row, error) {
-	rows, err := db.Query(ctx, "SELECT * FROM unified_jobs WHERE id = $1", id)
+func LoadRow(ctx context.Context, app *api.App, id int64) (Row, error) {
+	rows, err := app.DB.Query(ctx, "SELECT * FROM unified_jobs WHERE id = $1", id)
 	if err != nil {
 		return nil, err
 	}
@@ -384,6 +388,9 @@ func LoadRow(ctx context.Context, db *pgxpool.Pool, id int64) (Row, error) {
 		v := vals[i]
 		if n, ok := v.(int32); ok {
 			v = int64(n)
+		}
+		if secretColumns[fd.Name] {
+			v = crypto.Load(app.Crypto, crypto.At("unified_jobs", fd.Name, id), v)
 		}
 		row[fd.Name] = v
 	}
@@ -413,7 +420,7 @@ func (m *Manager) run(parent context.Context, id int64) {
 	// Shutting down the node does not kill jobs abruptly; they are reaped if the node never returns.
 	_ = parent
 
-	row, err := LoadRow(ctx, m.DB(), id)
+	row, err := LoadRow(ctx, m.App, id)
 	if err != nil {
 		slog.Error("loading job", "job", id, "err", err)
 		return
@@ -436,7 +443,7 @@ func (m *Manager) run(parent context.Context, id int64) {
 	ctx, span := tracing.StartSpan(tracing.WithTraceparent(ctx, row.Str("trace_parent"), ""), "job "+row.Str("type"), attribute.Int64("awx.job.id", id), attribute.String("awx.job.type", row.Str("type")),
 		attribute.String("awx.job.name", row.Str("name")), attribute.Int64("awx.unified_job_template.id", row.Int("unified_job_template_id")))
 	defer func() {
-		final, _ := LoadRow(context.Background(), m.DB(), id)
+		final, _ := LoadRow(context.Background(), m.App, id)
 		span.SetAttributes(attribute.String("awx.job.status", final.Str("status")))
 		var err error
 		if s := final.Str("status"); s != "successful" {
@@ -506,7 +513,7 @@ var (
 // Complete records the final status of a job that is not run by a node
 // (workflow jobs, approvals): template status, hooks and websocket updates.
 func (m *Manager) Complete(ctx context.Context, id int64, res Result) error {
-	row, err := LoadRow(ctx, m.DB(), id)
+	row, err := LoadRow(ctx, m.App, id)
 	if err != nil {
 		return err
 	}
@@ -533,6 +540,14 @@ func (m *Manager) finish(ctx context.Context, row Row, res Result) {
 		elapsed = coalesce(extract(epoch FROM now() - started), 0), job_explanation = $4, result_traceback = $5`
 	args := []any{id, res.Status, failed, res.Explanation, res.Traceback}
 	for k, v := range res.Update {
+		if secretColumns[k] {
+			sealed, err := crypto.Store(m.App.Crypto, crypto.At("unified_jobs", k, id), v)
+			if err != nil {
+				slog.Error("sealing a job's secrets", "job", id, "column", k, "err", err)
+				continue
+			}
+			v = sealed
+		}
 		args = append(args, v)
 		q += fmt.Sprintf(", %s = $%d", pgx.Identifier{k}.Sanitize(), len(args))
 	}
@@ -541,7 +556,7 @@ func (m *Manager) finish(ctx context.Context, row Row, res Result) {
 		slog.Error("finishing job", "job", id, "err", err)
 	}
 	jobsFinished.With(row.Str("type"), res.Status).Inc()
-	final, err := LoadRow(ctx, m.DB(), id)
+	final, err := LoadRow(ctx, m.App, id)
 	if err != nil {
 		final = row
 	}
@@ -586,7 +601,7 @@ func (m *Manager) Cancel(ctx context.Context, id int64) error {
 	}
 	switch status {
 	case "new", "pending", "waiting":
-		row, err := LoadRow(ctx, m.DB(), id)
+		row, err := LoadRow(ctx, m.App, id)
 		if err != nil {
 			return err
 		}
@@ -600,7 +615,7 @@ func (m *Manager) Cancel(ctx context.Context, id int64) error {
 				m.DB().Exec(ctx, `UPDATE unified_job_templates SET last_job_id = $2, last_job_failed = true, status = 'canceled',
 					current_job_id = CASE WHEN current_job_id = $2 THEN NULL ELSE current_job_id END WHERE id = $1`, ujt, id)
 			}
-			if final, err := LoadRow(ctx, m.DB(), id); err == nil {
+			if final, err := LoadRow(ctx, m.App, id); err == nil {
 				row = final
 			}
 			for _, h := range m.FinishedHooks {
@@ -722,7 +737,7 @@ func (m *Manager) FailOrphans(ctx context.Context) {
 	}
 	rows.Close()
 	for _, id := range ids {
-		if row, err := LoadRow(ctx, m.DB(), id); err == nil {
+		if row, err := LoadRow(ctx, m.App, id); err == nil {
 			m.finish(ctx, row, Result{Status: "failed", Explanation: "Task was marked as running at system start up. The system must have not shut down properly, so it has been marked as failed."})
 		}
 	}
@@ -743,7 +758,7 @@ func (m *Manager) reap(ctx context.Context) {
 	}
 	rows.Close()
 	for _, id := range ids {
-		if row, err := LoadRow(ctx, m.DB(), id); err == nil {
+		if row, err := LoadRow(ctx, m.App, id); err == nil {
 			m.finish(ctx, row, Result{Status: "failed", Explanation: "Job terminated due to node loss: " + row.Str("controller_node") + " stopped responding."})
 		}
 	}

@@ -339,7 +339,7 @@ func runPolicyBacktest(c *Ctx, w http.ResponseWriter, r *http.Request, saved Obj
 			ids, truncated = ids[:i], true
 			break
 		}
-		row, err := jobs.LoadRow(c, c.App.DB, id)
+		row, err := jobs.LoadRow(c, c.App, id)
 		if err != nil {
 			continue
 		}

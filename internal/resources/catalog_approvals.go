@@ -19,6 +19,7 @@ import (
 
 	"github.com/damhau/awxnext/internal/api"
 	"github.com/damhau/awxnext/internal/auth"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/jobs"
 	"github.com/damhau/awxnext/internal/rbac"
 	"github.com/damhau/awxnext/internal/schedule"
@@ -469,7 +470,7 @@ func holdRequest(c *Ctx, ci *catalogItem, id int64, gates []*gate, team any, rea
 		if reason != "" {
 			desc += " Reason: " + reason
 		}
-		aid, err := jobs.Create(c, c.DB(), map[string]any{"type": "workflow_approval", "name": name, "description": desc,
+		aid, err := jobs.Create(c, c.App, c.DB(), map[string]any{"type": "workflow_approval", "name": name, "description": desc,
 			"approval_timeout": g.timeout, "status": "pending", "launch_type": "manual", "catalog_request_id": id,
 			"organization_id": ci.item["organization"], "created_by_id": nullID(c.User.UserID)})
 		if err != nil {
@@ -713,6 +714,7 @@ func launchApproved(c *Ctx, id, requester, item int64, launch []byte) (int64, st
 		return 0, "Approved, but " + err.Error()
 	}
 	var l requestLaunch
+	launch = crypto.Load(c.App.Crypto, crypto.At("catalog_requests", "launch", id), launch)
 	if err := json.Unmarshal(launch, &l); err != nil || l.Vars == nil {
 		return 0, "Approved, but what it launches was lost."
 	}

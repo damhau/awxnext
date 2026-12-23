@@ -1,12 +1,13 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/damhau/awxnext/internal/crypto"
 )
 
 // versionsRes lists object_versions rows; access is checked on the versioned object.
@@ -88,6 +89,13 @@ func recordVersion(c *Ctx, res *Resource, obj Obj, op string, changes Obj) error
 		return err
 	}
 	id, _ := ID(obj["id"])
+	for _, f := range res.Fields {
+		if v, ok := data[f.Name]; ok && f.Sensitive {
+			if data[f.Name], err = crypto.Store(c.App.Crypto, res.place(f, id), v); err != nil {
+				return err
+			}
+		}
+	}
 	var actor *int64
 	if !c.User.Anonymous() {
 		actor = &c.User.UserID
@@ -166,8 +174,8 @@ func (a *App) loadVersion(c *Ctx, r *http.Request) (*Resource, Obj, int64, Obj, 
 		res.Name, id, v).Scan(&vid, &data); err != nil {
 		return nil, nil, 0, nil, ErrNotFound
 	}
-	var snap Obj
-	if err := json.Unmarshal(data, &snap); err != nil {
+	snap, err := ReadSnapshot(c, res, id, data)
+	if err != nil {
 		return nil, nil, 0, nil, err
 	}
 	return res, obj, vid, snap, nil

@@ -1013,7 +1013,7 @@ func (e *RuleEngine) requestApproval(c *Ctx, after *afterCommit, r *eventRule, m
 		desc += fmt.Sprintf(", and %d more events", len(members)-1)
 	}
 	desc += ". " + why
-	id, err := jobs.Create(c, c.DB(), map[string]any{"type": "workflow_approval", "name": name, "description": desc,
+	id, err := jobs.Create(c, c.App, c.DB(), map[string]any{"type": "workflow_approval", "name": name, "description": desc,
 		"approval_timeout": r.ApprovalTimeout, "status": "pending", "launch_type": "manual", "event_rule_id": r.ID,
 		"stream_event": eventRef(members), "organization_id": r.Org, "created_by_id": r.Owner})
 	if err != nil {

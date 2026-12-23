@@ -15,6 +15,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/rbac"
 	"golang.org/x/oauth2"
 )
@@ -172,7 +173,7 @@ func (o *OIDC) login(c *api.Ctx, w http.ResponseWriter, r *http.Request) {
 	st := loginState{State: randomString(32), Nonce: randomString(32), Verifier: oauth2.GenerateVerifier(),
 		Next: safeNext(r.URL.Query().Get("next")), Expires: time.Now().Add(10 * time.Minute).Unix()}
 	b, _ := json.Marshal(st)
-	sealed, err := o.app.Crypto.Encrypt(string(b))
+	sealed, err := o.app.Crypto.SealAt(crypto.At("cookie", "value", stateCookie), string(b))
 	if err != nil {
 		o.fail(w, r, "Internal error.", err)
 		return
@@ -195,7 +196,7 @@ func (o *OIDC) complete(c *api.Ctx, w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: stateCookie, Value: "", Path: "/sso/", HttpOnly: true,
 		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	raw, _ := url.QueryUnescape(ck.Value)
-	plain, err := o.app.Crypto.Decrypt(raw)
+	plain, err := o.app.Crypto.OpenAt(crypto.At("cookie", "value", stateCookie), raw)
 	var st loginState
 	if err != nil || json.Unmarshal([]byte(plain), &st) != nil || time.Now().Unix() > st.Expires {
 		o.fail(w, r, "Login session expired, please try again.", err)

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/importer"
 	"github.com/jackc/pgx/v5"
 )
@@ -354,7 +355,7 @@ func TestImportAWX(t *testing.T) {
 	}
 	var stored string
 	app.DB.QueryRow(ctx, "SELECT survey_spec->'spec'->0->>'default' FROM unified_job_templates WHERE id = $1", jtID).Scan(&stored)
-	if plain, err := app.Crypto.Decrypt(stored); err != nil || plain != "survey-default" {
+	if plain, err := app.Crypto.OpenAt(crypto.At("unified_job_templates", "survey_spec", jtID), stored); err != nil || plain != "survey-default" {
 		t.Fatalf("survey default: %q %v", plain, err)
 	}
 	if k := a.get(fmt.Sprintf("job_templates/%d/webhook_key/", jtID)).Body["webhook_key"]; k != "hookkey" {
@@ -413,7 +414,7 @@ func TestImportAWX(t *testing.T) {
 	}
 	var token string
 	app.DB.QueryRow(ctx, "SELECT notification_configuration->>'token' FROM notification_templates WHERE id = $1", nts[2]["id"]).Scan(&token)
-	if plain, err := app.Crypto.Decrypt(token); err != nil || plain != "xoxb-slack-token" {
+	if plain, err := app.Crypto.OpenAt(crypto.At("notification_templates", "notification_configuration", int64(nts[2]["id"].(float64))), token); err != nil || plain != "xoxb-slack-token" {
 		t.Fatalf("Slack token: %q %v", plain, err)
 	}
 	if mail := nts[1]; mail["notification_type"] != "email" || fmt.Sprint(mail["notification_configuration"]) !=
@@ -422,7 +423,7 @@ func TestImportAWX(t *testing.T) {
 	}
 	var pw string
 	app.DB.QueryRow(ctx, "SELECT notification_configuration->>'password' FROM notification_templates WHERE id = $1", nts[0]["id"]).Scan(&pw)
-	if plain, err := app.Crypto.Decrypt(pw); err != nil || plain != "hook-pass" {
+	if plain, err := app.Crypto.OpenAt(crypto.At("notification_templates", "notification_configuration", int64(nts[0]["id"].(float64))), pw); err != nil || plain != "hook-pass" {
 		t.Fatalf("notification password: %q %v", plain, err)
 	}
 	wfID := int64(wf[0]["id"].(float64))

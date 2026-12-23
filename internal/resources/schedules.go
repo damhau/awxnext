@@ -441,9 +441,11 @@ func registerSchedules() {
 			plain := map[string]any{}
 			for k, v := range extra {
 				if str, ok := v.(string); ok && crypto.IsEncrypted(str) {
-					if p, err := c.App.Crypto.Decrypt(str); err == nil {
-						v = p
+					p, err := c.App.Crypto.Decrypt(str)
+					if err != nil {
+						return 0, fmt.Errorf("the schedule's variable %s: %w", k, err)
 					}
+					v = p
 				}
 				plain[k] = v
 			}
@@ -492,9 +494,11 @@ func registerSchedules() {
 			plain := map[string]any{}
 			for k, v := range extra {
 				if str, ok := v.(string); ok && crypto.IsEncrypted(str) {
-					if p, err := c.App.Crypto.Decrypt(str); err == nil {
-						v = p
+					p, err := c.App.Crypto.Decrypt(str)
+					if err != nil {
+						return 0, fmt.Errorf("the schedule's variable %s: %w", k, err)
 					}
+					v = p
 				}
 				plain[k] = v
 			}

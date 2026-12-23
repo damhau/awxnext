@@ -406,7 +406,7 @@ func checkItemQuestions(c *Ctx, ujt int64, v any, prev map[string]any) (map[stri
 				kept, _ := old["value"].(string)
 				switch {
 				case c.Sealed(s):
-				case s == crypto.Placeholder || (crypto.IsEncrypted(s) && s == kept):
+				case s == crypto.Placeholder || (crypto.IsEncrypted(s) && crypto.Bare(s) == crypto.Bare(kept)):
 					if !crypto.IsEncrypted(kept) {
 						return nil, bad(fmt.Sprintf("%s: $encrypted$ keeps a password the item already fixes.", variable))
 					}

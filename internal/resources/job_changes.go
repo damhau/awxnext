@@ -60,6 +60,7 @@ func loadChangeRun(c *Ctx, id int64) (*changeRun, error) {
 	if err != nil {
 		return nil, api.ErrNotFound
 	}
+	r.ExtraVars = crypto.Load(c.App.Crypto, crypto.At("unified_jobs", "extra_vars", id), r.ExtraVars)
 	json.Unmarshal(pw, &r.Passwords)
 	in := r.Inputs
 	in["inventory"], in["execution_environment"] = nilZero(inv), nilZero(ee)
@@ -332,11 +333,8 @@ func (d *differ) snapshotAt(res string, id int64, at time.Time) (Obj, int, error
 	if err != nil {
 		return nil, 0, nil
 	}
-	var snap Obj
-	if err := json.Unmarshal(data, &snap); err != nil {
-		return nil, 0, err
-	}
-	return snap, version, nil
+	snap, err := api.ReadSnapshot(d.c, api.Lookup(res), id, data)
+	return snap, version, err
 }
 
 // object is how one object both runs used was edited between them: who

@@ -955,12 +955,17 @@ func (r *reconciler) relations(d *Document, res *api.Resource, obj Obj) ([]strin
 			}
 			var cur map[string]any
 			r.c.DB().QueryRow(r.c, "SELECT survey_spec FROM unified_job_templates WHERE id = $1", oid).Scan(&cur)
+			at := crypto.At("unified_job_templates", "survey_spec", oid)
+			cur = crypto.Load(r.c.App.Crypto, at, cur)
 			if !same(r.plainSurvey(cur), spec) {
 				valid, err := resources.ValidateSurveySpec(r.c, spec, nil)
 				if err != nil {
 					return nil, fmt.Errorf("survey_spec: %v", describe(err))
 				}
 				changed = append(changed, "survey_spec")
+				if valid, err = crypto.Store(r.c.App.Crypto, at, valid); err != nil {
+					return nil, err
+				}
 				b, _ := json.Marshal(valid)
 				if _, err := r.c.DB().Exec(r.c, "UPDATE unified_job_templates SET survey_spec = $2 WHERE id = $1", oid, string(b)); err != nil {
 					return nil, err
@@ -1187,7 +1192,7 @@ func (r *reconciler) workflowNodes(wf int64, nodes []Node) (bool, error) {
 			oldApprovals = append(oldApprovals, tid)
 		}
 		if len(extra) > 0 {
-			st.Prompts["extra_data"] = extra
+			st.Prompts["extra_data"] = crypto.Load(r.c.App.Crypto, crypto.At("workflow_job_template_nodes", "extra_data", nid), extra)
 		}
 		for k, v := range map[string]any{"scm_branch": scm, "job_type": jt, "job_tags": tags, "skip_tags": skip, "limit": limit} {
 			if p := v.(*string); p != nil {

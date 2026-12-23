@@ -15,7 +15,7 @@ import (
 func rateJob(t *testing.T) (int64, time.Time) {
 	t.Helper()
 	ctx := context.Background()
-	id, err := jobs.Create(ctx, app.DB, map[string]any{"type": "job", "name": uniq("noisy"), "status": "running"})
+	id, err := jobs.Create(ctx, app, app.DB, map[string]any{"type": "job", "name": uniq("noisy"), "status": "running"})
 	if err != nil {
 		t.Fatal(err)
 	}

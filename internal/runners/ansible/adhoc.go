@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/jobs"
 	"github.com/damhau/awxnext/internal/resources"
 	"github.com/damhau/awxnext/internal/vars"
@@ -37,7 +38,10 @@ func runAdHoc(ctx context.Context, rc *jobs.RunContext) jobs.Result {
 	if err := writeInventory(ctx, app, run, row.Int("inventory_id"), 0, 0); err != nil {
 		return fail("Inventory: " + err.Error())
 	}
-	sa := LoadStartArgs(app, row)
+	sa, err := LoadStartArgs(app, row)
+	if err != nil {
+		return fail(err.Error())
+	}
 	rc.Out.Mask(slices.Collect(maps.Values(sa.CredentialPasswords))...)
 	var creds []*resources.ResolvedCredential
 	if cid := row.Int("credential_id"); cid != 0 {
@@ -51,7 +55,7 @@ func runAdHoc(ctx context.Context, rc *jobs.RunContext) jobs.Result {
 	if err != nil {
 		return fail(err.Error())
 	}
-	ev, err := vars.Parse(row.Str("extra_vars"))
+	ev, err := vars.Parse(crypto.Bare(row.Str("extra_vars")))
 	if err != nil {
 		return fail("Extra vars: " + err.Error())
 	}

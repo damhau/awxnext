@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/rbac"
 	"github.com/damhau/awxnext/internal/resources"
 	"github.com/damhau/awxnext/internal/schedule"
@@ -267,7 +268,9 @@ func (i *imp) insert(table, mapName string, old int64, values map[string]any) (i
 	for k, key := range keys {
 		cols[k] = pgx.Identifier{key}.Sanitize()
 		phs[k] = fmt.Sprintf("$%d", k+1)
-		args[k] = values[key]
+		if args[k], err = crypto.Store(i.app.Crypto, crypto.At(table, key, nid), values[key]); err != nil {
+			return 0, err
+		}
 	}
 	if _, err := i.tx.Exec(i.ctx, "INSERT INTO "+table+" ("+strings.Join(cols, ", ")+") VALUES ("+strings.Join(phs, ", ")+")", args...); err != nil {
 		return 0, fmt.Errorf("inserting %s %d: %w", mapName, old, err)
@@ -1487,6 +1490,9 @@ func (i *imp) settings() error {
 		if exists {
 			i.warn("setting %s is already set in awxnext; kept", key)
 			continue
+		}
+		if v, err = crypto.Store(i.app.Crypto, settings.Place(key), v); err != nil {
+			return err
 		}
 		b, _ := json.Marshal(v)
 		if _, err := i.tx.Exec(i.ctx, "INSERT INTO settings (key, value, modified) VALUES ($1, $2, now())", key, b); err != nil {

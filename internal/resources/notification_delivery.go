@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/jobs"
 )
 
@@ -167,12 +168,13 @@ type notificationRow struct {
 	sentTo          map[string]map[string]any
 }
 
-func loadNotification(ctx context.Context, db api.DBTX, id int64) (*notificationRow, error) {
+func loadNotification(ctx context.Context, app *api.App, id int64) (*notificationRow, error) {
 	n := &notificationRow{id: id}
-	err := db.QueryRow(ctx, `SELECT n.notification_template_id, coalesce(n.unified_job_id, 0), n.notification_type, n.status, n.event, n.subject,
+	err := app.DB.QueryRow(ctx, `SELECT n.notification_template_id, coalesce(n.unified_job_id, 0), n.notification_type, n.status, n.event, n.subject,
 		t.notification_configuration, n.body, n.addresses, n.attempts, n.sent_to
 		FROM notifications n JOIN notification_templates t ON t.id = n.notification_template_id WHERE n.id = $1`, id).
 		Scan(&n.ntID, &n.jobID, &n.typ, &n.status, &n.event, &n.subject, &n.cfg, &n.body, &n.addresses, &n.attempts, &n.sentTo)
+	n.cfg = crypto.Load(app.Crypto, crypto.At("notification_templates", "notification_configuration", n.ntID), n.cfg)
 	if n.sentTo == nil {
 		n.sentTo = map[string]map[string]any{}
 	}
@@ -184,7 +186,7 @@ func loadNotification(ctx context.Context, db api.DBTX, id int64) (*notification
 // attempt is claimed, so that only one server makes it.
 func deliver(ctx context.Context, app *api.App, id int64) {
 	for {
-		n, err := loadNotification(ctx, app.DB, id)
+		n, err := loadNotification(ctx, app, id)
 		if err != nil || n.status != "pending" {
 			return
 		}

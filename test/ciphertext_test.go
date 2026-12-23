@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/db"
 	"github.com/damhau/awxnext/internal/resources"
 )
@@ -20,6 +21,16 @@ func scan(t *testing.T, sql string, args ...any) string {
 		t.Fatalf("%s: %v", sql, err)
 	}
 	return s
+}
+
+// openAt decrypts a ciphertext a test read from the database.
+func openAt(t *testing.T, stored, table, column string, row any) string {
+	t.Helper()
+	plain, err := app.Crypto.OpenAt(crypto.At(table, column, row), stored)
+	if err != nil {
+		t.Errorf("%s.%s of %v: %v", table, column, row, err)
+	}
+	return plain
 }
 
 // storedSecret is the ciphertext of a credential's password.
@@ -58,8 +69,9 @@ func TestCiphertextFromElsewhereRefused(t *testing.T) {
 	must(t, a.patch(fmt.Sprintf("credentials/%d/", cred), map[string]any{"inputs": map[string]any{"username": "u3", "password": "$encrypted$"}}), 200)
 	copied := must(t, a.post(fmt.Sprintf("credentials/%d/copy/", cred), map[string]any{"name": uniq("copy")}), 201).id()
 	for _, id := range []int64{cred, copied} {
-		if got := scan(t, "SELECT inputs->>'password' FROM credentials WHERE id = $1", id); got != ct {
-			t.Errorf("credential %d lost its password: %q", id, got)
+		got := scan(t, "SELECT inputs->>'password' FROM credentials WHERE id = $1", id)
+		if plain := openAt(t, got, "credentials", "inputs", id); plain != movedSecret || (got == ct) != (id == cred) {
+			t.Errorf("credential %d: password %q, stored as %q", id, plain, got)
 		}
 	}
 
@@ -200,6 +212,81 @@ func TestSecretVarsMigration(t *testing.T) {
 		}
 		if b, _ := json.Marshal(v); string(b) != want {
 			t.Errorf("%s: %s, want %s", sql, b, want)
+		}
+	}
+}
+
+// Someone who can write to the database, but has no key, can't have a secret
+// decrypted in an object of theirs.
+func TestCiphertextMovedInTheDatabase(t *testing.T) {
+	f := newJobFixture(t)
+	a := f.a
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if tag, err := app.DB.Exec(ctx, sql, args...); err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("%s: %v, %v", sql, tag, err)
+		}
+	}
+	cred, ct := storedSecret(t, a, f.org)
+	resolve := func(id int64) string {
+		_, err := resources.ResolveCredential(ctx, app, id)
+		return fmt.Sprint(err)
+	}
+	const refused = "it was encrypted for another field or object"
+	if err := resolve(cred); err != "<nil>" {
+		t.Fatal(err)
+	}
+	own, _ := storedSecret(t, a, f.org)
+	exec("UPDATE credentials SET inputs = jsonb_build_object('username', 'u', 'password', $2::text) WHERE id = $1", own, ct)
+	if err := resolve(own); !strings.Contains(err, refused) || !strings.Contains(err, fmt.Sprintf("credentials/inputs/%d", own)) {
+		t.Errorf("another row: %s", err)
+	}
+	must(t, a.patch(fmt.Sprintf("credentials/%d/", own), map[string]any{"inputs": map[string]any{"username": "u", "password": "again"}}), 200)
+	if err := resolve(own); err != "<nil>" {
+		t.Errorf("entered again: %s", err)
+	}
+
+	jt := f.template(t, "site.yml", map[string]any{"survey_enabled": true})
+	must(t, a.post(fmt.Sprintf("job_templates/%d/survey_spec/", jt), passwordSurvey("d3fault")), 200)
+	exec("UPDATE unified_job_templates SET survey_spec = jsonb_set(survey_spec, '{spec,0,default}', to_jsonb($2::text)) WHERE id = $1", jt, ct)
+	job := f.launch(t, a, jt, nil)
+	mustStatus(t, f, job, "failed")
+	if out := f.stdout(t, job.id()); strings.Contains(out, movedSecret) || !strings.Contains(out+job.Raw, refused) {
+		t.Errorf("another table: %s\n%s", job.Raw, out)
+	}
+	// The suite checks at its end that every stored secret opens.
+	must(t, a.post(fmt.Sprintf("job_templates/%d/survey_spec/", jt), passwordSurvey("d3fault")), 200)
+	exec("DELETE FROM unified_jobs WHERE id = $1", job.id())
+}
+
+func TestCopiedNodeSecretsOpen(t *testing.T) {
+	f := newJobFixture(t)
+	a := f.a
+	jt := f.template(t, "site.yml", map[string]any{"survey_enabled": true, "ask_variables_on_launch": true})
+	must(t, a.post(fmt.Sprintf("job_templates/%d/survey_spec/", jt), passwordSurvey("d3fault")), 200)
+	jtCopy := must(t, a.post(fmt.Sprintf("job_templates/%d/copy/", jt), map[string]any{"name": uniq("jt")}), 201).id()
+	def := scan(t, "SELECT survey_spec->'spec'->0->>'default' FROM unified_job_templates WHERE id = $1", jtCopy)
+	if got := openAt(t, def, "unified_job_templates", "survey_spec", jtCopy); got != "d3fault" {
+		t.Errorf("copied survey default: %q", got)
+	}
+	wf := must(t, a.post("workflow_job_templates/", map[string]any{"name": uniq("wf"), "organization": f.org}), 201).id()
+	must(t, a.post(fmt.Sprintf("workflow_job_templates/%d/workflow_nodes/", wf), map[string]any{"unified_job_template": jt, "extra_data": map[string]any{"raw": "n0de-secret"}}), 201)
+	wfCopy := must(t, a.post(fmt.Sprintf("workflow_job_templates/%d/copy/", wf), map[string]any{"name": uniq("wf")}), 201).id()
+	run := must(t, a.post(fmt.Sprintf("workflow_job_templates/%d/launch/", wfCopy), nil), 201)
+	waitJob(t, a, fmt.Sprintf("workflow_jobs/%d/", run.id()))
+	again := must(t, a.post(fmt.Sprintf("workflow_jobs/%d/relaunch/", run.id()), nil), 201)
+	waitJob(t, a, fmt.Sprintf("workflow_jobs/%d/", again.id()))
+	for _, id := range []int64{run.id(), again.id()} {
+		node := scan(t, "SELECT id::text FROM workflow_job_nodes WHERE workflow_job_id = $1", id)
+		if got := openAt(t, scan(t, "SELECT extra_data->>'raw' FROM workflow_job_nodes WHERE id = $1::bigint", node), "workflow_job_nodes", "extra_data", node); got != "n0de-secret" {
+			t.Errorf("node of workflow job %d: %q", id, got)
+		}
+		var job int64
+		app.DB.QueryRow(context.Background(), "SELECT job_id FROM workflow_job_nodes WHERE id = $1::bigint", node).Scan(&job)
+		// Only a variable the job had decrypted is masked in its output.
+		if out := f.stdout(t, job); !strings.Contains(out, `raw=$encrypted$"`) {
+			t.Errorf("job of workflow job %d:\n%s", id, out)
 		}
 	}
 }

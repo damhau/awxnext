@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/damhau/awxnext/internal/crypto"
 )
 
 const teamsSig = "Zm9vYmFyYmF6cXV4c2lnbmF0dXJl"
@@ -140,7 +142,7 @@ func storedURL(t *testing.T, nt int64) string {
 	t.Helper()
 	var stored string
 	app.DB.QueryRow(t.Context(), "SELECT notification_configuration->>'url' FROM notification_templates WHERE id = $1", nt).Scan(&stored)
-	plain, err := app.Crypto.Decrypt(stored)
+	plain, err := app.Crypto.OpenAt(crypto.At("notification_templates", "notification_configuration", nt), stored)
 	if err != nil {
 		t.Fatalf("stored url %q: %v", stored, err)
 	}

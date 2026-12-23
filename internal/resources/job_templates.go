@@ -679,6 +679,8 @@ func handleSurveySpec(c *Ctx, w http.ResponseWriter, r *http.Request, obj Obj) {
 	id, _ := api.ID(obj["id"])
 	var spec map[string]any
 	c.DB().QueryRow(c, "SELECT survey_spec FROM unified_job_templates WHERE id = $1", id).Scan(&spec)
+	at := crypto.At("unified_job_templates", "survey_spec", id)
+	spec = crypto.Load(c.App.Crypto, at, spec)
 	if r.Method == "GET" {
 		if spec == nil {
 			spec = map[string]any{}
@@ -712,6 +714,10 @@ func handleSurveySpec(c *Ctx, w http.ResponseWriter, r *http.Request, obj Obj) {
 	}
 	newSpec, err := ValidateSurveySpec(c, normalize(data), spec)
 	if err != nil {
+		api.WriteError(w, err)
+		return
+	}
+	if newSpec, err = crypto.Store(c.App.Crypto, at, newSpec); err != nil {
 		api.WriteError(w, err)
 		return
 	}

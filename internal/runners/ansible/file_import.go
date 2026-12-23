@@ -121,7 +121,7 @@ func ImportFile(ctx context.Context, app *api.App, o FileImport, log io.Writer) 
 	}
 	var name string
 	app.DB.QueryRow(ctx, "SELECT name FROM unified_job_templates WHERE id = $1", sourceID).Scan(&name)
-	updateID, err := jobs.Create(ctx, app.DB, map[string]any{
+	updateID, err := jobs.Create(ctx, app, app.DB, map[string]any{
 		"type": "inventory_update", "name": name, "unified_job_template_id": sourceID, "organization_id": org, "inventory_id": invID,
 		"source": "file", "source_path": src, "overwrite": o.Overwrite, "overwrite_vars": o.OverwriteVars,
 		"enabled_var": o.EnabledVar, "enabled_value": o.EnabledValue, "host_filter": o.HostFilter, "verbosity": o.Verbosity,

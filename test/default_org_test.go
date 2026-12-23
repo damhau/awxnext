@@ -20,7 +20,7 @@ func TestDefaultOrganization(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := resources.Bootstrap(ctx, &api.App{DB: pool, Cfg: app.Cfg, Crypto: box, Settings: settings.NewStore(pool)}); err != nil {
+		if err := resources.Bootstrap(ctx, &api.App{DB: pool, Cfg: app.Cfg, Crypto: box, Settings: settings.NewStore(pool, box)}); err != nil {
 			t.Fatal(err)
 		}
 	}

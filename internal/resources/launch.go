@@ -119,7 +119,7 @@ func resolveEE(c *Ctx, prompt any, tpl Obj) any {
 func templateSurvey(c *Ctx, id int64) map[string]any {
 	var spec map[string]any
 	c.DB().QueryRow(c, "SELECT survey_spec FROM unified_job_templates WHERE id = $1", id).Scan(&spec)
-	return spec
+	return crypto.Load(c.App.Crypto, crypto.At("unified_job_templates", "survey_spec", id), spec)
 }
 
 func handleLaunch(c *Ctx, w http.ResponseWriter, r *http.Request, jt Obj) {
@@ -523,7 +523,7 @@ func withJobSecrets(c *Ctx, job int64) *Ctx {
 	if err := c.DB().QueryRow(c, "SELECT extra_vars, survey_passwords FROM unified_jobs WHERE id = $1", job).Scan(&ev, &names); err != nil {
 		return c
 	}
-	all, _ := vars.Parse(ev)
+	all, _ := vars.Parse(crypto.Load(c.App.Crypto, crypto.At("unified_jobs", "extra_vars", job), ev))
 	secret := map[string]any{}
 	for k := range names {
 		secret[k] = all[k]
@@ -820,7 +820,7 @@ func LaunchJobTemplate(c *Ctx, jt Obj, body Obj, launchType string, ov *LaunchOv
 		return 0, nil, err
 	}
 	createJob := func(c *Ctx, values map[string]any) (int64, error) {
-		jobID, err := jobs.Create(c, c.DB(), values)
+		jobID, err := jobs.Create(c, c.App, c.DB(), values)
 		if err != nil {
 			return 0, err
 		}

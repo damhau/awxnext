@@ -17,6 +17,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/settings"
 )
 
@@ -391,7 +392,7 @@ func (s *Social) login(c *api.Ctx, w http.ResponseWriter, r *http.Request) {
 	}
 	st := socialState{Backend: b.name, State: randomString(32), Next: safeNext(r.URL.Query().Get("next")), Expires: time.Now().Add(10 * time.Minute).Unix()}
 	raw, _ := json.Marshal(st)
-	sealed, err := s.auth.app.Crypto.Encrypt(string(raw))
+	sealed, err := s.auth.app.Crypto.SealAt(crypto.At("cookie", "value", socialStateCookie), string(raw))
 	if err != nil {
 		s.fail(w, r, b.name, "Internal error.", err)
 		return
@@ -422,7 +423,7 @@ func (s *Social) complete(c *api.Ctx, w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: socialStateCookie, Value: "", Path: "/sso/", HttpOnly: true,
 		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	raw, _ := url.QueryUnescape(ck.Value)
-	plain, err := s.auth.app.Crypto.Decrypt(raw)
+	plain, err := s.auth.app.Crypto.OpenAt(crypto.At("cookie", "value", socialStateCookie), raw)
 	var st socialState
 	if err != nil || json.Unmarshal([]byte(plain), &st) != nil || time.Now().Unix() > st.Expires || st.Backend != name {
 		s.fail(w, r, name, "Login session expired, please try again.", err)

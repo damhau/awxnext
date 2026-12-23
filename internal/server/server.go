@@ -65,7 +65,7 @@ func Setup(ctx context.Context, cfg *config.Config) (*api.App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("keyring: %w", err)
 	}
-	app := &api.App{DB: pool, Cfg: cfg, Crypto: box, Settings: settings.NewStore(pool)}
+	app := &api.App{DB: pool, Cfg: cfg, Crypto: box, Settings: settings.NewStore(pool, box)}
 	if err := resources.Bootstrap(ctx, app); err != nil {
 		return nil, fmt.Errorf("bootstrap: %w", err)
 	}

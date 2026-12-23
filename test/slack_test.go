@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/resources"
 )
 
@@ -120,7 +121,7 @@ func TestSlackNotificationValidation(t *testing.T) {
 	token := func() string {
 		var stored string
 		app.DB.QueryRow(t.Context(), "SELECT notification_configuration->>'token' FROM notification_templates WHERE id = $1", nt).Scan(&stored)
-		plain, err := app.Crypto.Decrypt(stored)
+		plain, err := app.Crypto.OpenAt(crypto.At("notification_templates", "notification_configuration", nt), stored)
 		if err != nil {
 			t.Fatalf("stored token %q: %v", stored, err)
 		}

@@ -5,6 +5,9 @@
 // a local secret, HashiCorp Vault Transit or Azure Key Vault (see package kms).
 //
 // Ciphertexts are encoded as "$encrypted$v1$<dek id>$<base64(nonce|ciphertext)>".
+// Each opens only at the place it was stored, its table, column and row: whoever
+// can write to the database can't move one to an object of theirs. Code that
+// reads a secret passes it to Load, and code that writes one to Store.
 package crypto
 
 import (
@@ -44,6 +47,8 @@ type Box struct {
 	active string
 	kek    KEK
 	db     *pgxpool.Pool
+	// markKey vouches for the places ciphertexts in memory carry.
+	markKey []byte
 }
 
 func newAEAD(key []byte) (cipher.AEAD, error) {
@@ -56,7 +61,7 @@ func newAEAD(key []byte) (cipher.AEAD, error) {
 
 // Open loads the keyring, creating the first data key if none exists.
 func Open(ctx context.Context, db *pgxpool.Pool, kek KEK) (*Box, error) {
-	b := &Box{keys: map[string]cipher.AEAD{}, kek: kek, db: db}
+	b := &Box{keys: map[string]cipher.AEAD{}, kek: kek, db: db, markKey: newMarkKey()}
 	if err := b.load(ctx); err != nil {
 		return nil, err
 	}
@@ -256,64 +261,6 @@ func Import(ctx context.Context, db *pgxpool.Pool, kek KEK, bundle []byte) (int,
 }
 
 func IsEncrypted(s string) bool { return strings.HasPrefix(s, prefix) }
-
-// Encrypt encrypts plain with the active data key. Empty and already-encrypted values are returned as-is.
-func (b *Box) Encrypt(plain string) (string, error) {
-	if plain == "" || IsEncrypted(plain) {
-		return plain, nil
-	}
-	b.mu.RLock()
-	id, aead := b.active, b.keys[b.active]
-	b.mu.RUnlock()
-	if aead == nil {
-		return "", errors.New("no active data key")
-	}
-	nonce := make([]byte, aead.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return "", err
-	}
-	ct := aead.Seal(nonce, nonce, []byte(plain), []byte(id))
-	return prefix + id + "$" + base64.StdEncoding.EncodeToString(ct), nil
-}
-
-// Decrypt reverses Encrypt. Values that are not encrypted are returned as-is.
-func (b *Box) Decrypt(s string) (string, error) {
-	if !IsEncrypted(s) {
-		return s, nil
-	}
-	rest := strings.TrimPrefix(s, prefix)
-	id, data, ok := strings.Cut(rest, "$")
-	if !ok {
-		return "", errors.New("malformed ciphertext")
-	}
-	b.mu.RLock()
-	aead := b.keys[id]
-	b.mu.RUnlock()
-	if aead == nil && b.db != nil {
-		// Another replica may have rotated keys since we loaded the keyring.
-		if err := b.load(context.Background()); err == nil {
-			b.mu.RLock()
-			aead = b.keys[id]
-			b.mu.RUnlock()
-		}
-	}
-	if aead == nil {
-		return "", fmt.Errorf("ciphertext encrypted with unknown data key %s", id)
-	}
-	raw, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return "", err
-	}
-	ns := aead.NonceSize()
-	if len(raw) < ns {
-		return "", errors.New("malformed ciphertext")
-	}
-	pt, err := aead.Open(nil, raw[:ns], raw[ns:], []byte(id))
-	if err != nil {
-		return "", err
-	}
-	return string(pt), nil
-}
 
 // LocalKEK derives a master key from a secret string (AWXNEXT_SECRET_KEY).
 type LocalKEK struct {

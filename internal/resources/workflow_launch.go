@@ -6,8 +6,11 @@ import (
 	"net/http"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/jobs"
 	"github.com/damhau/awxnext/internal/vars"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // workflowPrompts maps workflow launch fields to the template flag allowing them.
@@ -156,7 +159,7 @@ func LaunchWorkflowJobTemplate(c *Ctx, wf Obj, body Obj, launchType string, ov *
 	var wfJobID int64
 	err = c.WithTx(func(c *Ctx) error {
 		var err error
-		if wfJobID, err = jobs.Create(c, c.DB(), values); err != nil {
+		if wfJobID, err = jobs.Create(c, c.App, c.DB(), values); err != nil {
 			return err
 		}
 		if err := copyTemplateNodes(c, id, wfJobID); err != nil {
@@ -209,7 +212,32 @@ func copyTemplateNodes(c *Ctx, wfjt, wfJob int64) error {
 			SELECT m.new_id, x.label_id FROM workflow_job_template_node_labels x JOIN m ON m.old_id = x.node_id)
 		INSERT INTO workflow_job_node_instance_groups (node_id, instance_group_id, position)
 			SELECT m.new_id, x.instance_group_id, x.position FROM workflow_job_template_node_instance_groups x JOIN m ON m.old_id = x.node_id`, wfjt, wfJob)
-	return err
+	if err != nil {
+		return err
+	}
+	return moveNodeSecrets(c, "workflow_job_template_nodes", `SELECT s.id, n.id FROM workflow_job_template_nodes s
+		JOIN workflow_job_nodes n ON n.identifier = s.identifier
+		WHERE s.workflow_job_template_id = $1 AND n.workflow_job_id = $2 AND strpos(n.extra_data::text, '$encrypted$') > 0`, wfjt, wfJob)
+}
+
+// moveNodeSecrets seals again the secret variables of the nodes a workflow
+// job copied from the rows of table; pairs selects their ids, old and new.
+func moveNodeSecrets(c *Ctx, table, pairs string, args ...any) error {
+	rows, err := c.DB().Query(c, pairs, args...)
+	if err != nil {
+		return err
+	}
+	type pair struct{ From, To int64 }
+	ids, err := pgx.CollectRows(rows, pgx.RowToStructByPos[pair])
+	if err != nil {
+		return err
+	}
+	for _, p := range ids {
+		if err := api.MoveSecrets(c, crypto.At(table, "extra_data", p.From), crypto.At("workflow_job_nodes", "extra_data", p.To)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // copyJobNodes snapshots the DAG of a previous workflow job (relaunch).
@@ -236,6 +264,11 @@ func copyJobNodes(c *Ctx, oldJob, newJob int64) error {
 		INSERT INTO workflow_job_node_instance_groups (node_id, instance_group_id, position)
 			SELECT m.new_id, x.instance_group_id, x.position FROM workflow_job_node_instance_groups x JOIN m ON m.old_id = x.node_id`, oldJob, newJob)
 	if err != nil {
+		return err
+	}
+	if err := moveNodeSecrets(c, "workflow_job_nodes", `SELECT s.id, n.id FROM workflow_job_nodes s
+		JOIN workflow_job_nodes n ON n.identifier = s.identifier || chr(31) || s.id
+		WHERE s.workflow_job_id = $1 AND n.workflow_job_id = $2 AND strpos(n.extra_data::text, '$encrypted$') > 0`, oldJob, newJob); err != nil {
 		return err
 	}
 	_, err = c.DB().Exec(c, "UPDATE workflow_job_nodes SET identifier = split_part(identifier, chr(31), 1) WHERE workflow_job_id = $1", newJob)
@@ -416,7 +449,7 @@ func handleWorkflowRelaunch(c *Ctx, w http.ResponseWriter, r *http.Request, job 
 	var newID int64
 	err := c.WithTx(func(c *Ctx) error {
 		var err error
-		if newID, err = jobs.Create(c, c.DB(), values); err != nil {
+		if newID, err = jobs.Create(c, c.App, c.DB(), values); err != nil {
 			return err
 		}
 		if _, err := c.DB().Exec(c, "UPDATE unified_jobs SET survey_passwords = (SELECT survey_passwords FROM unified_jobs WHERE id = $2) WHERE id = $1", newID, jid); err != nil {
@@ -492,7 +525,7 @@ func createSlices(c *Ctx, jt Obj, values map[string]any, n int, createJob func(c
 			delete(wf, k)
 		}
 	}
-	wfID, err := jobs.Create(c, c.DB(), wf)
+	wfID, err := jobs.Create(c, c.App, c.DB(), wf)
 	if err != nil {
 		return 0, err
 	}

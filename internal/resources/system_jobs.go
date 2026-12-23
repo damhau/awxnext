@@ -75,7 +75,7 @@ func LaunchSystemJob(c *Ctx, sjt Obj, extra map[string]any, launchType string) (
 		values["created_by_id"] = c.User.UserID
 		values["modified_by_id"] = c.User.UserID
 	}
-	jid, err := jobs.Create(c, c.DB(), values)
+	jid, err := jobs.Create(c, c.App, c.DB(), values)
 	if err != nil {
 		return 0, err
 	}

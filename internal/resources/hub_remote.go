@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	galaxyv3 "github.com/damhau/awxnext/internal/galaxy"
 	"github.com/damhau/awxnext/internal/jobs"
 	"github.com/damhau/awxnext/internal/netguard"
@@ -227,7 +228,7 @@ func LaunchCollectionSync(c *Ctx, remote Obj, launchType string) (int64, error) 
 		values["created_by_id"] = c.User.UserID
 		values["modified_by_id"] = c.User.UserID
 	}
-	jid, err := jobs.Create(c, c.DB(), values)
+	jid, err := jobs.Create(c, c.App, c.DB(), values)
 	if err != nil {
 		return 0, err
 	}
@@ -573,7 +574,7 @@ func runCollectionSync(ctx context.Context, rc *jobs.RunContext) jobs.Result {
 		m.keysName = keys.Name
 	}
 	if proxy != "" {
-		if proxy, err = app.Crypto.Decrypt(proxy); err != nil {
+		if proxy, err = app.Crypto.Decrypt(crypto.Load(app.Crypto, crypto.At("unified_job_templates", "scm_proxy", rc.Job.Int("unified_job_template_id")), proxy)); err != nil {
 			return fail("Decrypting the remote's proxy: %v", err)
 		}
 	}

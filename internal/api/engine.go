@@ -31,7 +31,7 @@ func selectCols(res *Resource) string {
 	return strings.Join(cols, ", ")
 }
 
-func scanObjs(res *Resource, rows pgx.Rows) ([]Obj, error) {
+func scanObjs(c *Ctx, res *Resource, rows pgx.Rows) ([]Obj, error) {
 	defer rows.Close()
 	var out []Obj
 	for rows.Next() {
@@ -48,7 +48,7 @@ func scanObjs(res *Resource, rows pgx.Rows) ([]Obj, error) {
 			obj[f.Name] = normalize(vals[i])
 			i++
 		}
-		out = append(out, obj)
+		out = append(out, res.loadSecrets(c, obj["id"], obj))
 	}
 	return out, rows.Err()
 }
@@ -180,7 +180,7 @@ func Get(c *Ctx, res *Resource, id int64) (Obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	objs, err := scanObjs(res, rows)
+	objs, err := scanObjs(c, res, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +316,7 @@ func List(c *Ctx, res *Resource, lp ListParams) ([]Obj, int64, error) {
 	if err != nil {
 		return nil, 0, translateDBError(res, err)
 	}
-	objs, err := scanObjs(res, rows)
+	objs, err := scanObjs(c, res, rows)
 	return objs, count, err
 }
 
@@ -901,6 +901,7 @@ func Insert(c *Ctx, res *Resource, vals Obj) (Obj, error) {
 		}
 		q := &query{}
 		var cols, phs []string
+		var id int64
 		for _, f := range res.Fields {
 			v, ok := vals[f.Name]
 			if !ok || f.Name == "id" || f.Virtual {
@@ -909,6 +910,18 @@ func Insert(c *Ctx, res *Resource, vals Obj) (Obj, error) {
 			dv, err := c.dbValue(f, v)
 			if err != nil {
 				return err
+			}
+			if f.Sensitive && crypto.Holds(dv) {
+				if id == 0 {
+					if id, err = ReserveID(c, c.DB(), res.Table); err != nil {
+						return err
+					}
+					cols = append(cols, "id")
+					phs = append(phs, q.arg(id))
+				}
+				if dv, err = crypto.Store(c.App.Crypto, res.place(f, id), dv); err != nil {
+					return err
+				}
 			}
 			cols = append(cols, quoteIdent(f.column()))
 			phs = append(phs, q.arg(dv))
@@ -927,7 +940,6 @@ func Insert(c *Ctx, res *Resource, vals Obj) (Obj, error) {
 		} else {
 			sql += " (" + strings.Join(cols, ", ") + ") VALUES (" + strings.Join(phs, ", ") + ") RETURNING id"
 		}
-		var id int64
 		if err := c.DB().QueryRow(c, sql, q.args...).Scan(&id); err != nil {
 			return translateDBError(res, err)
 		}
@@ -1178,6 +1190,11 @@ func Apply(c *Ctx, res *Resource, old Obj, vals Obj) (Obj, error) {
 			dv, err := c.dbValue(f, v)
 			if err != nil {
 				return err
+			}
+			if f.Sensitive {
+				if dv, err = crypto.Store(c.App.Crypto, res.place(f, id), dv); err != nil {
+					return err
+				}
 			}
 			sets = append(sets, quoteIdent(f.column())+" = "+q.arg(dv))
 			changes[f.Name] = []any{activityValue(f, old[f.Name]), activityValue(f, v)}

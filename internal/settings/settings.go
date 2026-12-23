@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/damhau/awxnext/internal/crypto"
 )
 
 // Def describes a setting.
@@ -101,6 +103,7 @@ func Keys() []string {
 // Store reads and writes settings with a short-lived cache.
 type Store struct {
 	db    *pgxpool.Pool
+	box   *crypto.Box
 	mu    sync.RWMutex
 	cache map[string]json.RawMessage
 	at    time.Time
@@ -108,7 +111,10 @@ type Store struct {
 
 const cacheTTL = 5 * time.Second
 
-func NewStore(db *pgxpool.Pool) *Store { return &Store{db: db} }
+func NewStore(db *pgxpool.Pool, box *crypto.Box) *Store { return &Store{db: db, box: box} }
+
+// Place is where the value of a setting is stored.
+func Place(key string) crypto.Place { return crypto.At("settings", "value", key) }
 
 func (s *Store) load(ctx context.Context) (map[string]json.RawMessage, error) {
 	s.mu.RLock()
@@ -129,6 +135,9 @@ func (s *Store) load(ctx context.Context) (map[string]json.RawMessage, error) {
 		var v []byte
 		if err := rows.Scan(&k, &v); err != nil {
 			return nil, err
+		}
+		if d := defs[k]; d != nil && d.Secret {
+			v = crypto.Load(s.box, Place(k), v)
 		}
 		m[k] = v
 	}
@@ -206,6 +215,10 @@ func (s *Store) Int(ctx context.Context, key string) int {
 
 // Set stores a value.
 func (s *Store) Set(ctx context.Context, key string, value any) error {
+	value, err := crypto.Store(s.box, Place(key), value)
+	if err != nil {
+		return err
+	}
 	b, err := json.Marshal(value)
 	if err != nil {
 		return err

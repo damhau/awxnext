@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/resources"
 )
 
@@ -87,13 +88,13 @@ func TestEmailNotificationValidation(t *testing.T) {
 	}
 	var stored string
 	app.DB.QueryRow(t.Context(), "SELECT notification_configuration->>'password' FROM notification_templates WHERE id = $1", r.id()).Scan(&stored)
-	if plain, err := app.Crypto.Decrypt(stored); err != nil || plain != "s3cret" {
+	if plain, err := app.Crypto.OpenAt(crypto.At("notification_templates", "notification_configuration", r.id()), stored); err != nil || plain != "s3cret" {
 		t.Fatalf("stored password: %q %v", plain, err)
 	}
 	// Sending the placeholder back keeps it.
 	must(t, a.patch(fmt.Sprintf("notification_templates/%d/", r.id()), map[string]any{"notification_configuration": cfg}), 200)
 	app.DB.QueryRow(t.Context(), "SELECT notification_configuration->>'password' FROM notification_templates WHERE id = $1", r.id()).Scan(&stored)
-	if plain, _ := app.Crypto.Decrypt(stored); plain != "s3cret" {
+	if plain, _ := app.Crypto.OpenAt(crypto.At("notification_templates", "notification_configuration", r.id()), stored); plain != "s3cret" {
 		t.Fatalf("password after save: %q", plain)
 	}
 

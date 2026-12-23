@@ -304,6 +304,13 @@ awxnext keys export > keys.json        # the data keys, in clear: store it offli
 awxnext keys import keys.json          # wrap them with the master key configured now
 ```
 
+Each secret opens only in the table, column and row it was stored in: someone who can write to
+the database can't have a secret decrypted by copying it to an object of theirs. Don't move
+secrets between rows with SQL, or change the id of a row that holds some: what uses them then
+fails with "it was encrypted for another field or object, or was changed since", until they are
+entered again. Secrets stored by a build from before this check fail the same way. Backups keep
+ids, so they restore as before.
+
 **Rotation:**
 
 - `awxnext keys rotate` makes a new data key for new secrets; existing secrets keep theirs.

@@ -689,10 +689,10 @@ func deploymentName(src, item string, request int64, answers, outs map[string]an
 // jobOutputs are the declared outputs a job published, or, for a workflow
 // job, those of its successful node jobs, the later winning.
 func jobOutputs(c *Ctx, job int64, workflow bool) map[string]any {
-	q := `SELECT j.artifacts, coalesce(t.outputs, '[]'::jsonb) FROM unified_jobs j
+	q := `SELECT j.id, j.artifacts, coalesce(t.outputs, '[]'::jsonb) FROM unified_jobs j
 		LEFT JOIN unified_job_templates t ON t.id = j.unified_job_template_id WHERE j.id = $1`
 	if workflow {
-		q = `SELECT j.artifacts, coalesce(t.outputs, '[]'::jsonb) FROM workflow_node_jobs n JOIN unified_jobs j ON j.id = n.job_id
+		q = `SELECT j.id, j.artifacts, coalesce(t.outputs, '[]'::jsonb) FROM workflow_node_jobs n JOIN unified_jobs j ON j.id = n.job_id
 			LEFT JOIN unified_job_templates t ON t.id = j.unified_job_template_id
 			WHERE n.workflow_job_id = $1 AND j.status = 'successful' ORDER BY j.finished, j.id`
 	}
@@ -703,12 +703,13 @@ func jobOutputs(c *Ctx, job int64, workflow bool) map[string]any {
 	}
 	defer rows.Close()
 	for rows.Next() {
+		var id int64
 		var art, decl []byte
-		if rows.Scan(&art, &decl) != nil {
+		if rows.Scan(&id, &art, &decl) != nil {
 			continue
 		}
 		var published map[string]any
-		json.Unmarshal(art, &published)
+		json.Unmarshal(crypto.Load(c.App.Crypto, crypto.At("unified_jobs", "artifacts", id), art), &published)
 		for _, d := range outputs.Load(decl) {
 			if v, ok := published[d.Name]; ok {
 				out[d.Name] = v
@@ -818,6 +819,9 @@ func (p *pendingRequest) submit(c *Ctx, id int64, created time.Time) (Obj, []int
 			status = requestAwaiting
 			var err error
 			if launch, err = json.Marshal(p.launch); err != nil {
+				return err
+			}
+			if launch, err = crypto.Store(c.App.Crypto, crypto.At("catalog_requests", "launch", id), launch); err != nil {
 				return err
 			}
 		}
@@ -1553,13 +1557,20 @@ func createDeployment(c *Ctx, request int64, item, requester, team, lifetime *in
 	if lifetime != nil {
 		expires = created.Add(time.Duration(*lifetime) * 24 * time.Hour)
 	}
-	outsJSON, _ := json.Marshal(outs)
 	name := deploymentName(nameExpr, itemName, request, answers, outs)
 	return c.WithTx(func(c *Ctx) error {
-		var id int64
-		if err := c.DB().QueryRow(c, `INSERT INTO deployments (created_by_id, modified_by_id, name, catalog_item_id, item_name, organization_id, request_id,
-			owner_id, team_id, outputs, expires_at) VALUES ($1, $1, $2, $3, $4, $5, $6, $1, $7, $8, $9) RETURNING id`,
-			requester, name, item, itemName, org, request, team, string(outsJSON), expires).Scan(&id); err != nil {
+		id, err := api.ReserveID(c, c.DB(), "deployments")
+		if err != nil {
+			return err
+		}
+		sealed, err := crypto.Store(c.App.Crypto, crypto.At("deployments", "outputs", id), outs)
+		if err != nil {
+			return err
+		}
+		outsJSON, _ := json.Marshal(sealed)
+		if _, err := c.DB().Exec(c, `INSERT INTO deployments (id, created_by_id, modified_by_id, name, catalog_item_id, item_name, organization_id, request_id,
+			owner_id, team_id, outputs, expires_at) VALUES ($10, $1, $1, $2, $3, $4, $5, $6, $1, $7, $8, $9)`,
+			requester, name, item, itemName, org, request, team, string(outsJSON), expires, id); err != nil {
 			return err
 		}
 		if _, err := c.DB().Exec(c, "UPDATE catalog_requests SET deployment_id = $2 WHERE id = $1", request, id); err != nil {
@@ -1589,7 +1600,11 @@ func mergeOutputs(c *Ctx, id int64, outs map[string]any) error {
 			merged = map[string]any{}
 		}
 		maps.Copy(merged, outs)
-		b, _ := json.Marshal(merged)
+		sealed, err := crypto.Store(c.App.Crypto, crypto.At("deployments", "outputs", id), merged)
+		if err != nil {
+			return err
+		}
+		b, _ := json.Marshal(sealed)
 		if _, err := c.DB().Exec(c, "UPDATE deployments SET outputs = $2, modified = now() WHERE id = $1", id, string(b)); err != nil {
 			return err
 		}

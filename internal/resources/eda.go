@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 )
 
 // EDA's API (roadmap M14-10): /api/eda/v1/, the endpoints the ansible.eda
@@ -615,8 +616,16 @@ func edaTokenCreate(c *Ctx, w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, api.FieldError("name", "Token with this name already exists."))
 		return
 	}
-	t, err := scanEDAToken(c.DB().QueryRow(c, `INSERT INTO eda_controller_tokens (user_id, name, description, token) VALUES ($1, $2, $3, $4)
-		RETURNING `+edaTokenCols, c.User.UserID, name, str(body["description"]), enc))
+	id, err := api.ReserveID(c, c.DB(), "eda_controller_tokens")
+	if err == nil {
+		enc, err = crypto.Store(c.App.Crypto, crypto.At("eda_controller_tokens", "token", id), enc)
+	}
+	if err != nil {
+		api.WriteError(w, err)
+		return
+	}
+	t, err := scanEDAToken(c.DB().QueryRow(c, `INSERT INTO eda_controller_tokens (id, user_id, name, description, token) VALUES ($5, $1, $2, $3, $4)
+		RETURNING `+edaTokenCols, c.User.UserID, name, str(body["description"]), enc, id))
 	if err != nil {
 		api.WriteError(w, err)
 		return

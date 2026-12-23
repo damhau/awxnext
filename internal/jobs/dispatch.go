@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/metrics"
 	"github.com/damhau/awxnext/internal/tracing"
 	"github.com/jackc/pgx/v5"
@@ -17,7 +19,7 @@ import (
 
 // Create inserts a pending unified job. Column names are unified_jobs columns.
 // Call Wake after the surrounding transaction commits.
-func Create(ctx context.Context, db api.DBTX, values map[string]any) (int64, error) {
+func Create(ctx context.Context, app *api.App, db api.DBTX, values map[string]any) (int64, error) {
 	if values["type"] == nil {
 		return 0, fmt.Errorf("job type is required")
 	}
@@ -30,6 +32,12 @@ func Create(ctx context.Context, db api.DBTX, values map[string]any) (int64, err
 			values["trace_parent"] = tp
 		}
 	}
+	id, err := api.ReserveID(ctx, db, "unified_jobs")
+	if err != nil {
+		return 0, err
+	}
+	values = maps.Clone(values)
+	values["id"] = id
 	keys := make([]string, 0, len(values))
 	for k := range values {
 		keys = append(keys, k)
@@ -41,11 +49,11 @@ func Create(ctx context.Context, db api.DBTX, values map[string]any) (int64, err
 	for i, k := range keys {
 		cols[i] = pgx.Identifier{k}.Sanitize()
 		phs[i] = fmt.Sprintf("$%d", i+1)
-		args[i] = values[k]
+		if args[i], err = crypto.Store(app.Crypto, crypto.At("unified_jobs", k, id), values[k]); err != nil {
+			return 0, err
+		}
 	}
-	var id int64
-	err := db.QueryRow(ctx, "INSERT INTO unified_jobs ("+strings.Join(cols, ", ")+") VALUES ("+strings.Join(phs, ", ")+") RETURNING id", args...).Scan(&id)
-	if err != nil {
+	if _, err := db.Exec(ctx, "INSERT INTO unified_jobs ("+strings.Join(cols, ", ")+") VALUES ("+strings.Join(phs, ", ")+")", args...); err != nil {
 		return 0, err
 	}
 	// As in AWX, a template's current job is set as soon as the job is
@@ -84,7 +92,7 @@ func (m *Manager) dispatchPending(ctx context.Context) error {
 	var started, blocked, startSecs float64
 	assigned := false
 	for _, id := range ids {
-		row, err := LoadRow(ctx, m.DB(), id)
+		row, err := LoadRow(ctx, m.App, id)
 		if err != nil {
 			continue
 		}

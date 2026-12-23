@@ -3,10 +3,13 @@ package test
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
+	"github.com/damhau/awxnext/internal/settings"
 )
 
 func TestResourcesDecideTheirSecurity(t *testing.T) {
@@ -45,6 +48,69 @@ func unmaskedCiphertexts(ctx context.Context) []string {
 			} else if held {
 				out = append(out, res.Name+"."+f.Name)
 			}
+		}
+	}
+	return out
+}
+
+// misplacedCiphertexts lists the stored secrets that don't open where they
+// are, once the tests have stored what they store: written without
+// crypto.Store. Variables hold the ciphertexts tests paste, so only the names
+// a job is to have decrypted count there.
+func misplacedCiphertexts(ctx context.Context) []string {
+	var out []string
+	check := func(where, sql string, place func(row string) crypto.Place) {
+		rows, err := app.DB.Query(ctx, sql)
+		if err != nil {
+			out = append(out, where+": "+err.Error())
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var row, text string
+			if err := rows.Scan(&row, &text); err != nil {
+				out = append(out, where+": "+err.Error())
+				return
+			}
+			for _, ct := range regexp.MustCompile(`\$encrypted\$v1\$[^"'\s\\]*`).FindAllString(text, -1) {
+				if _, err := app.Crypto.OpenAt(place(row), ct); err != nil || strings.Contains(ct, "@") {
+					out = append(out, fmt.Sprintf("%s of %s: %s: %v", where, row, ct, err))
+				}
+			}
+		}
+	}
+	tables := map[string]string{"credentials": "inputs", "catalog_items": "questions", "catalog_requests": "launch", "collection_signing_keys": "private_key",
+		"deployments": "outputs", "eda_controller_tokens": "token", "notification_templates": "notification_configuration", "schedules": "extra_data",
+		"workflow_job_nodes": "extra_data,ancestor_artifacts,loop_items", "workflow_job_template_nodes": "extra_data",
+		"unified_job_templates": "survey_spec,webhook_key,scm_proxy", "unified_jobs": "artifacts,start_args"}
+	for table, columns := range tables {
+		for _, col := range strings.Split(columns, ",") {
+			check(table+"."+col, fmt.Sprintf("SELECT id::text, %s::text FROM %s WHERE strpos(%s::text, '$encrypted$v1$') > 0", col, table, col),
+				func(row string) crypto.Place { return crypto.At(table, col, row) })
+		}
+	}
+	check("settings", "SELECT key, value::text FROM settings WHERE strpos(value::text, '$encrypted$v1$') > 0", settings.Place)
+	check("unified_jobs.extra_vars", `SELECT j.id::text, e.value FROM unified_jobs j, jsonb_object_keys(j.survey_passwords) p,
+		jsonb_each_text(CASE WHEN j.extra_vars LIKE '{%' THEN j.extra_vars::jsonb ELSE '{}' END) e WHERE e.key = p AND strpos(e.value, '$encrypted$v1$') > 0`,
+		func(row string) crypto.Place { return crypto.At("unified_jobs", "extra_vars", row) })
+	for _, res := range api.Resources() {
+		if !res.Versioned {
+			continue
+		}
+		for _, f := range res.Fields {
+			if !f.Sensitive || f.Virtual {
+				continue
+			}
+			col := f.Column
+			if col == "" {
+				col = f.Name
+			}
+			if col == "extra_vars" {
+				continue
+			}
+			check("object_versions of "+res.Name+"."+f.Name, fmt.Sprintf(`SELECT object_id::text, (data->'%s')::text FROM object_versions
+				WHERE resource = '%s' AND strpos((data->'%s')::text, '$encrypted$v1$') > 0`, f.Name, res.Name, f.Name),
+				func(row string) crypto.Place { return crypto.At(res.Table, col, row) })
 		}
 	}
 	return out

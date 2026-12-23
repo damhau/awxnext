@@ -2281,13 +2281,12 @@ value in extra vars reaches the job as sent, and the activity stream shows
 ### M16-03 Bind each ciphertext to its table, column and row
 **Labels:** security, credentials · **Size:** M · [#202](https://github.com/damhau/awxnext/issues/202)
 
-A ciphertext's AAD is its key id only, so it decrypts anywhere (SEC-03,
-second part). The AAD binds the value's table, column and row; old values
-decrypt until `awxnext keys rewrap` converts them.
+A ciphertext's AAD was its key id only, so it decrypted anywhere (SEC-03,
+second part). The AAD now binds the value's table, column and row. Values
+stored before don't decrypt any more: awxnext has no release to keep them for.
 
 **Done when:** a moved ciphertext fails to decrypt with a readable error,
-old values are rewrapped, and copy, backup, rotation and key export still
-work.
+and copy, backup, rotation and key export still work.
 
 ### M16-04 Manage a user only with authority over all their roles
 **Labels:** security, rbac · **Size:** S · [#203](https://github.com/damhau/awxnext/issues/203)

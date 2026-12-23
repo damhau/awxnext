@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/damhau/awxnext/internal/crypto"
 	"github.com/damhau/awxnext/internal/resources"
 )
 
@@ -167,7 +168,7 @@ func TestCredentialSecrets(t *testing.T) {
 		"username": "deploy2", "password": "$encrypted$", "ssh_key_data": "$encrypted$", "become_method": "sudo"}}), 200)
 	var plain string
 	app.DB.QueryRow(t.Context(), "SELECT inputs->>'password' FROM credentials WHERE id = $1", id).Scan(&plain)
-	if dec, _ := app.Crypto.Decrypt(plain); dec != "hunter2" {
+	if dec, _ := app.Crypto.OpenAt(crypto.At("credentials", "inputs", id), plain); dec != "hunter2" {
 		t.Fatalf("password lost after $encrypted$ round trip: %q", dec)
 	}
 	// Validation: unknown field, bad key, dependency.

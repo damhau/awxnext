@@ -98,6 +98,10 @@ func run(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, "FAIL: columns hold ciphertexts, and their fields aren't Sensitive:", strings.Join(leaks, ", "))
 		code = 1
 	}
+	if moved := misplacedCiphertexts(ctx); len(moved) > 0 {
+		fmt.Fprintln(os.Stderr, "FAIL: secrets are stored where they don't open:\n"+strings.Join(moved, "\n"))
+		code = 1
+	}
 	stopJobs()
 	os.RemoveAll(cfg.ProjectsRoot)
 	os.RemoveAll(cfg.JobsRoot)

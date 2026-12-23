@@ -522,7 +522,7 @@ func launchBulkJob(c *Ctx, body Obj) (int64, error) {
 	}
 	var wfID int64
 	err = c.WithTx(func(c *Ctx) error {
-		if wfID, err = jobs.Create(c, c.DB(), values); err != nil {
+		if wfID, err = jobs.Create(c, c.App, c.DB(), values); err != nil {
 			return err
 		}
 		for _, n := range nodes {

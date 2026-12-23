@@ -105,6 +105,10 @@ CI and the browser:
   `Sensitive` on a field that can hold a secret, `ChildPerm` on an associable sublist, and
   `Owner` on a foreign key of a resource without a content type. The full tests also fail if a
   field that isn't `Sensitive` ends up holding a ciphertext.
+- A stored secret opens only in its table, column and row. The engine handles that for `Sensitive`
+  fields; SQL that reads one passes it to `crypto.Load`, and SQL that writes one to `crypto.Store`,
+  with the row's id (`api.ReserveID` before an insert, `api.MoveSecrets` after a copy in SQL).
+  Renaming such a table or column needs its secrets sealed again.
 - New dependencies, Go or images, pin an exact version; the latest stable release is fine.
   For Python, use `uv`.
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/damhau/awxnext/internal/api"
+	"github.com/damhau/awxnext/internal/crypto"
 )
 
 func copyLinks(c *Ctx, resName string, src, dst Obj, omitted api.Omitted, subs ...string) error {
@@ -22,7 +23,10 @@ func copyTemplateLinks(c *Ctx, resName string, src, dst Obj, omitted api.Omitted
 		return err
 	}
 	_, err := c.DB().Exec(c, "UPDATE unified_job_templates SET survey_spec = (SELECT survey_spec FROM unified_job_templates WHERE id = $1) WHERE id = $2", src["id"], dst["id"])
-	return err
+	if err != nil {
+		return err
+	}
+	return api.MoveSecrets(c, crypto.At("unified_job_templates", "survey_spec", src["id"]), crypto.At("unified_job_templates", "survey_spec", dst["id"]))
 }
 
 // copyInputSources copies the lookups of a credential whose source the user may use.
@@ -147,6 +151,9 @@ func copyNode(c *Ctx, id int64, dst Obj, omitted api.Omitted) (int64, error) {
 			scm_branch, job_type, job_tags, skip_tags, "limit", diff_mode, verbosity, forks, job_slice_count, timeout,
 			when_expr, loop_expr, loop_var, loop_concurrency
 			FROM workflow_job_template_nodes WHERE id = $1 RETURNING id`, id, dst["id"], inv).Scan(&nid); err != nil {
+			return 0, err
+		}
+		if err := api.MoveSecrets(c, crypto.At("workflow_job_template_nodes", "extra_data", id), crypto.At("workflow_job_template_nodes", "extra_data", nid)); err != nil {
 			return 0, err
 		}
 		if typ == approval {
