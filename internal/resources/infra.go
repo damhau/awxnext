@@ -15,6 +15,7 @@ import (
 	"github.com/damhau/awxnext/internal/agent"
 	"github.com/damhau/awxnext/internal/api"
 	"github.com/damhau/awxnext/internal/capacity"
+	"github.com/damhau/awxnext/internal/runnercmd"
 )
 
 var pullChoices = labelled("", "---------", "always", "Always pull container before running.", "missing", "Only pull the image if not present before running.", "never", "Never pull container before running.")
@@ -257,7 +258,7 @@ func registerInfrastructure() {
 		Copyable:    true,
 		Fields: []*Field{
 			{Name: "organization", Type: api.TFK, Ref: "organizations", Nullable: true, Help: "The organization used to determine access to this execution environment."},
-			{Name: "image", Type: api.TString, Required: true, MaxLength: 1024, Label: "Image location", Help: "The full image location, including the container registry, image name, and version tag."},
+			{Name: "image", Type: api.TString, Required: true, MaxLength: 1024, Validate: validateImage, Label: "Image location", Help: "The full image location, including the container registry, image name, and version tag."},
 			{Name: "managed", Type: api.TBool, ReadOnly: true},
 			{Name: "credential", Type: api.TFK, Ref: "credentials", Nullable: true},
 			{Name: "pull", Type: api.TChoice, Default: "", Choices: pullChoices, Help: "Pull image before running?"},
@@ -635,3 +636,5 @@ func registerInfrastructure() {
 	org := api.Lookup("organizations")
 	org.SubLists = append(org.SubLists, readOnlyChildSub("labels", "labels", "organization_id"))
 }
+
+func validateImage(_ *Ctx, v any, _ Obj) error { return runnercmd.CheckImage(str(v)) }

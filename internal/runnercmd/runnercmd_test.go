@@ -77,3 +77,17 @@ func TestImageDigest(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionLikeImageRefused(t *testing.T) {
+	for _, image := range []string{"--privileged", "--volume=/:/host", "ee:1 --privileged", "ee:1\n", "\x00"} {
+		if _, _, err := Command(Spec{Runtime: "podman", Image: image, Name: "job_1"}); err == nil {
+			t.Errorf("Command accepted the image %q", image)
+		}
+		if _, _, err := Run(Spec{Runtime: "docker", Image: image, Name: "job_1"}, []string{"sh"}); err == nil {
+			t.Errorf("Run accepted the image %q", image)
+		}
+	}
+	if err := CheckImage("registry.example.com:5000/team/ee@sha256:0123"); err != nil {
+		t.Error(err)
+	}
+}

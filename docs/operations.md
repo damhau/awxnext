@@ -16,6 +16,10 @@ images are built from the [Dockerfile](../Dockerfile):
   execution environment containers or container groups. Project syncs need `git`, so control
   nodes run from the all-in-one image or an image of yours with git.
 
+An execution environment's image can't start with `-` or hold spaces or control characters:
+podman and docker would read it as an option. One saved before this check, or
+`AWXNEXT_DEFAULT_EE_IMAGE`, fails its jobs with that message.
+
 Whatever the install, choose the **master key** first (see [Master key](#master-key)): with
 the default local provider it is `AWXNEXT_SECRET_KEY`, and losing it makes every stored
 secret unreadable.

@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Spec describes how to start a worker.
@@ -43,6 +44,15 @@ type Spec struct {
 	// Network is the container's network mode (none), the runtime's default
 	// when empty.
 	Network string
+}
+
+// CheckImage refuses an image that podman or docker could read as an option
+// of run, or that no registry can hold.
+func CheckImage(image string) error {
+	if strings.HasPrefix(image, "-") || strings.ContainsFunc(image, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("Invalid image %q: an image doesn't start with \"-\" or contain spaces or control characters.", image)
+	}
+	return nil
 }
 
 // Mount parses an AWX_ISOLATION_SHOW_PATHS entry, HOST-DIR[:CONTAINER-DIR[:OPTIONS]],
@@ -136,6 +146,9 @@ func (s Spec) containerRun() ([]string, func(), error) {
 	noop := func() {}
 	if s.Image == "" {
 		return nil, noop, errors.New("no execution environment image")
+	}
+	if err := CheckImage(s.Image); err != nil {
+		return nil, noop, err
 	}
 	args := []string{s.Runtime}
 	var runArgs []string
