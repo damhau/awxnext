@@ -18,6 +18,9 @@ const (
 	// policyBacktestLaunches is the most launches a backtest reads, the latest.
 	policyBacktestLaunches = 2000
 	policyBacktestListed   = 200
+	// policyBacktestTime bounds a backtest: a costly condition examines fewer
+	// launches.
+	policyBacktestTime = 30 * time.Second
 )
 
 // policyTargets are the objects a policy is attached to, by content type,
@@ -330,7 +333,12 @@ func runPolicyBacktest(c *Ctx, w http.ResponseWriter, r *http.Request, saved Obj
 	}
 	refusedList := []any{}
 	refused, failed := 0, 0
-	for _, id := range ids {
+	stop := time.Now().Add(policyBacktestTime)
+	for i, id := range ids {
+		if time.Now().After(stop) {
+			ids, truncated = ids[:i], true
+			break
+		}
 		row, err := jobs.LoadRow(c, c.App.DB, id)
 		if err != nil {
 			continue

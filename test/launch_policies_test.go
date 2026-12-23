@@ -269,6 +269,16 @@ func TestLaunchPolicies(t *testing.T) {
 	if l := draft["launches"].([]any); len(l) != 1 || l[0].(map[string]any)["id"] != float64(j1.id()) {
 		t.Errorf("draft backtest: %v", draft)
 	}
+	var scmURL string
+	app.DB.QueryRow(context.Background(), "SELECT scm_url FROM unified_job_templates WHERE id = $1", f.project).Scan(&scmURL)
+	app.DB.Exec(context.Background(), "UPDATE unified_job_templates SET scm_url = 'https://git:hunter2@git.example.com/r.git' WHERE id = $1", f.project)
+	for cond, want := range map[string]bool{`launch.project.url.contains("hunter2")`: false, `launch.project.url == "https://git.example.com/r.git"`: true} {
+		probe := must(t, a.post("launch_policies/backtest/", map[string]any{"condition": cond, "organization": f.org, "days": 1}), 200).Body
+		if (probe["refused"] != float64(0)) != want {
+			t.Errorf("%s over the project's jobs: %v", cond, probe)
+		}
+	}
+	app.DB.Exec(context.Background(), "UPDATE unified_job_templates SET scm_url = $2 WHERE id = $1", f.project, scmURL)
 	must(t, a.post("launch_policies/backtest/", map[string]any{"condition": "launch.limt"}), 400)
 	must(t, a.post(fmt.Sprintf("launch_policies/%d/backtest/", pLimit.id()), map[string]any{"days": 0}), 400)
 	if n := must(t, stranger.post("launch_policies/backtest/", map[string]any{"condition": "true"}), 200).Body["examined"]; n != float64(0) {

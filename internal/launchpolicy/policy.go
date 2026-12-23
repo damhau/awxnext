@@ -88,7 +88,7 @@ var objects = map[string][]field{
 	"project": {
 		{"id", integer, ""},
 		{"name", str, ""},
-		{"url", str, "The source control URL."},
+		{"url", str, "The source control URL, without the user and token it may hold."},
 		{"branch", str, "The project's branch."},
 		{"revision", str, "The revision of its last update."},
 	},

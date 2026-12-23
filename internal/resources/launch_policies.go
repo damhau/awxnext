@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -107,7 +108,7 @@ func (f *launchFacts) input(c *Ctx) map[string]any {
 	if pid := f.id("project_id"); pid != 0 {
 		var name, url, branch, rev string
 		c.DB().QueryRow(c, "SELECT name, scm_url, scm_branch, scm_revision FROM unified_job_templates WHERE id = $1", pid).Scan(&name, &url, &branch, &rev)
-		p["name"], p["url"], p["branch"], p["revision"] = name, url, branch, rev
+		p["name"], p["url"], p["branch"], p["revision"] = name, withoutUserinfo(url), branch, rev
 	}
 	in["project"] = p
 	inv := map[string]any{"id": f.id("inventory_id"), "name": "", "organization": "", "labels": []any{}, "hosts": int64(0)}
@@ -206,12 +207,23 @@ func (f *launchFacts) extraVars() map[string]any {
 	pw, _ := f.cols["survey_passwords"].(map[string]any)
 	for k, x := range ev {
 		if _, secret := pw[k]; secret {
-			ev[k] = "$encrypted$"
-		} else if s, ok := x.(string); ok && crypto.IsEncrypted(s) {
-			ev[k] = "$encrypted$"
+			ev[k] = crypto.Placeholder
+		} else {
+			ev[k] = api.MaskSecrets(x)
 		}
 	}
 	return ev
+}
+
+// withoutUserinfo is a source control URL without the user and token some
+// hold: a backtest would tell them to anyone who sees a job of the project.
+func withoutUserinfo(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.User == nil || u.Scheme == "ssh" {
+		return raw
+	}
+	u.User = nil
+	return u.String()
 }
 
 type launchPolicy struct {

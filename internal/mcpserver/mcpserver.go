@@ -85,7 +85,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base := baseURL(s.app, r)
-	r = r.WithContext(auth.WithAudiencePrefix(ctx, base+Path))
+	// Not the request's Host: a client chooses it, and could present a token
+	// issued for another MCP server.
+	if public := s.app.Settings.String(ctx, "TOWER_URL_BASE"); public != "" {
+		r = r.WithContext(auth.WithAudiencePrefix(ctx, strings.TrimRight(public, "/")+Path))
+	}
 	h := s.stateless
 	if name == "discover" {
 		h = s.discover

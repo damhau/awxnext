@@ -2396,6 +2396,12 @@ resource that forgets each rule, and M16-01 to M16-08 hold through them.
 The review stopped at M12-08. #148, #194, #151, #195, #196 and #150 (the MCP
 server) are reviewed the same way, security first.
 
+Fixed: a host's drift showed its diff, which is job output, to anyone who
+could read the inventory; the MCP server took the audience of its OAuth
+tokens from the request's `Host` without `TOWER_URL_BASE`; and a launch
+policy's backtest could test the token of a project's URL, and had no time
+limit. The reports and the changes between runs held.
+
 **Done when:** the findings are in the issue, each fixed or filed, and any
 critical or high one is fixed before M16 closes.
 

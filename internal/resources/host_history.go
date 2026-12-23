@@ -85,9 +85,17 @@ func registerHostHistory() {
 			if c.User.Superuser || c.User.Auditor {
 				return "TRUE"
 			}
-			return "t.host_id IN (SELECT t.id FROM hosts t WHERE " + api.ViewPredicate(c, api.Lookup("hosts"), arg) + ")"
+			return "t.host_id IN (SELECT t.id FROM hosts t WHERE " + api.ViewPredicate(c, api.Lookup("hosts"), arg) + ") AND " + driftReaders(c, arg)
 		},
 	})
+}
+
+// driftReaders keeps the drift (alias t) of the templates and jobs the user
+// can see: its diff is job output, which reading the inventory doesn't show.
+func driftReaders(c *Ctx, arg ArgFunc) string {
+	return "(t.unified_job_template_id IN (SELECT t.id FROM unified_job_templates t WHERE t.type = 'job_template' AND (" +
+		api.ViewPredicate(c, api.Lookup("job_templates"), arg) + ")) OR t.last_job_id IN (SELECT t.id FROM unified_jobs t WHERE t.type = 'job' AND (" +
+		api.ViewPredicate(c, api.Lookup("jobs"), arg) + ")))"
 }
 
 // handleHostHistory serves /hosts/N/task_history/: the host's task results
@@ -260,11 +268,13 @@ func sameRun(c *Ctx, template int64, a, b historyJob) (bool, error) {
 	return !edited, err
 }
 
-// openDrift adds the host's open drift to its tasks' flags, and the tasks
-// it names that have no result in the window.
+// openDrift adds the host's open drift the user can see to its tasks' flags,
+// and the tasks it names that have no result in the window.
 func openDrift(c *Ctx, host int64, byTemplate map[int64]*historyTemplate, byTask map[taskKey]*historyTask) error {
-	rows, err := c.DB().Query(c, `SELECT d.id, d.unified_job_template_id, coalesce(t.name, ''), d.play, d.role, d.task, d.since, d.job_id, d.last_job_id, d.last_seen, d.diff
-		FROM host_drift d LEFT JOIN unified_job_templates t ON t.id = d.unified_job_template_id WHERE d.host_id = $1 ORDER BY d.since`, host)
+	a := &sqlArgs{}
+	rows, err := c.DB().Query(c, `SELECT t.id, t.unified_job_template_id, coalesce(u.name, ''), t.play, t.role, t.task, t.since, t.job_id, t.last_job_id, t.last_seen, t.diff
+		FROM host_drift t LEFT JOIN unified_job_templates u ON u.id = t.unified_job_template_id WHERE t.host_id = `+a.arg(host)+` AND `+driftReaders(c, a.arg)+`
+		ORDER BY t.since`, a.args...)
 	if err != nil {
 		return err
 	}

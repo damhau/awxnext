@@ -535,6 +535,13 @@ func TestMCPOAuth(t *testing.T) {
 	if code := call("/api/mcp/", idp.sign(t, claims, "awx-client")); code != 200 {
 		t.Errorf("a token for OIDC_AUDIENCES: %d", code)
 	}
+	// Without TOWER_URL_BASE, the audience isn't read from the Host, which
+	// the client chooses.
+	setSystem(t, a, "TOWER_URL_BASE", "")
+	if code := call("/api/mcp/", forMCP); code != 401 {
+		t.Errorf("a token for the URL of the request's Host, without TOWER_URL_BASE: %d", code)
+	}
+	setSystem(t, a, "TOWER_URL_BASE", srv.URL)
 	if r := (&client{t: t, token: forMCP}).get("me/"); r.Status != 401 {
 		t.Errorf("a token for the MCP server on /api/v2/: %d", r.Status)
 	}

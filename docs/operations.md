@@ -3362,7 +3362,7 @@ check-mode run reports a task changed on a host, the host is drifted for that ta
 diff the task returned. With a schedule, the template becomes a drift report.
 
 The **Drift** page, under **Resources**, lists the drifted tasks of the hosts in the inventories
-you can read: since when, the run that found each one and the latest that still did, and the
+you can read, from the job templates you can read, since a diff is job output: since when, the run that found each one and the latest that still did, and the
 diff. Through the API, read `host_drift/`, awxnext's, filtered as other lists, such as
 `?inventory=` or `?host__name__icontains=`.
 

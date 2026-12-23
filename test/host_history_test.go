@@ -170,12 +170,32 @@ func TestHostHistoryAndDrift(t *testing.T) {
 	if fl := flag("h2", "Check health", "new_failure"); fl == nil || id(fl["job"]) != r5 || id(fl["failures"]) != 2 {
 		t.Errorf("h2's failure in check mode: %v", task("h2", "Check health"))
 	}
-	bob, _ := newUser(t, a)
+	bob, bobID := newUser(t, a)
 	if n := must(t, bob.get("host_drift/"), 200).count(); n != 0 {
 		t.Errorf("bob sees %d drifts", n)
 	}
 	if r := bob.get(fmt.Sprintf("hosts/%d/task_history/", hosts["h3"])); r.Status != 403 && r.Status != 404 {
 		t.Errorf("bob's history of h3: %d", r.Status)
+	}
+	grant := func(role string, on int64) {
+		t.Helper()
+		rd := must(t, a.get("role_definitions/?name="+role), 200).results()[0]["id"]
+		must(t, a.post("role_user_assignments/", map[string]any{"role_definition": rd, "user": bobID, "object_id": on}), 201)
+	}
+	grant("Inventory+Read", f.inv)
+	history := fmt.Sprintf("hosts/%d/task_history/", hosts["h3"])
+	if n := must(t, bob.get("host_drift/"), 200).count(); n != 0 {
+		t.Errorf("reading the inventory shows %d drifts, whose diffs are job output", n)
+	}
+	if r := must(t, bob.get(history), 200); len(r.Body["templates"].([]any)) != 0 {
+		t.Errorf("reading the inventory shows task results: %s", r.Raw)
+	}
+	grant("JobTemplate+Read", jt)
+	if n := must(t, bob.get("host_drift/"), 200).count(); n != 1 {
+		t.Errorf("with the template too, bob sees %d drifts, want 1", n)
+	}
+	if r := must(t, bob.get(history), 200); !strings.Contains(r.Raw, `"check_mode":true,"diff"`) {
+		t.Errorf("with the template too, bob's history has no drift: %s", r.Raw)
 	}
 
 	// A run that changes the host leaves the drift open: one that finds
