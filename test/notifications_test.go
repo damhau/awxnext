@@ -172,9 +172,11 @@ subjectOK:
 		t.Fatal("recent notifications missing")
 	}
 
-	// Attaching requires change on the template.
+	// Attaching requires seeing the template and change on it.
 	user, uid := newUser(t, a)
 	must(t, a.post(fmt.Sprintf("users/%d/roles/", uid), map[string]any{"id": objectRole(t, a, "job_templates", jt, "admin_role")}), 204)
+	must(t, user.post(fmt.Sprintf("job_templates/%d/notification_templates_success/", jt), map[string]any{"id": ntID}), 400)
+	must(t, a.post(fmt.Sprintf("users/%d/roles/", uid), map[string]any{"id": objectRole(t, a, "organizations", f.org, "auditor_role")}), 204)
 	must(t, user.post(fmt.Sprintf("job_templates/%d/notification_templates_success/", jt), map[string]any{"id": ntID}), 403)
 }
 

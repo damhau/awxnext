@@ -46,7 +46,9 @@ func TestOrgAdminSettings(t *testing.T) {
 	}
 	must(t, boss.post(fmt.Sprintf("organizations/%d/users/", mine), map[string]any{"username": uniq("made"), "password": "pw", "is_superuser": true}), 403)
 	team := must(t, boss.post("teams/", map[string]any{"name": uniq("team"), "organization": mine}), 201).id()
-	must(t, boss.post(fmt.Sprintf("organizations/%d/users/", mine), map[string]any{"id": newcomerID}), 204)
+	// A user they can't see is added by someone who can.
+	must(t, boss.post(fmt.Sprintf("organizations/%d/users/", mine), map[string]any{"id": newcomerID}), 400)
+	must(t, a.post(fmt.Sprintf("organizations/%d/users/", mine), map[string]any{"id": newcomerID}), 204)
 	must(t, boss.post(fmt.Sprintf("teams/%d/users/", team), map[string]any{"id": newcomerID}), 204)
 
 	must(t, a.patch("settings/system/", map[string]any{"MANAGE_ORGANIZATION_AUTH": false}), 200)

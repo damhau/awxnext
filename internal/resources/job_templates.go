@@ -383,9 +383,6 @@ func registerJobTemplates() {
 				return fmt.Sprintf("t.id IN (SELECT credential_id FROM unified_job_template_credentials WHERE unified_job_template_id = %s)", arg(pid))
 			},
 			CanAttach: func(c *Ctx, parent Obj, cred int64) error {
-				if err := api.RequirePermID(c, "id", "credentials", cred, "use"); err != nil {
-					return err
-				}
 				pid, _ := api.ID(parent["id"])
 				return checkTemplateCredential(c, templateCredentials(c, pid), cred)
 			},
@@ -632,7 +629,7 @@ func labelSub(table, column string) *SubList {
 			}
 			return 0, false, nil
 		},
-		CanAttach: func(c *Ctx, parent Obj, lid int64) error { return canUseLabel(c, lid) },
+		ChildPerm: "view",
 		Associate: func(c *Ctx, pid, lid int64) error {
 			_, err := c.DB().Exec(c, fmt.Sprintf("INSERT INTO %s (%s, label_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", table, column), pid, lid)
 			return err

@@ -399,7 +399,7 @@ func registerSchedules() {
 				if len(passwordsNeeded(c, []int64{child})) > 0 {
 					return api.FieldError("credentials", "Saved launch configurations cannot provide passwords needed to start.")
 				}
-				return api.RequirePermID(c, "credentials", "credentials", child, "use")
+				return nil
 			},
 			Associate: func(c *Ctx, pid, cid int64) error {
 				_, err := c.DB().Exec(c, "INSERT INTO schedule_credentials (schedule_id, credential_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", pid, cid)
@@ -414,7 +414,7 @@ func registerSchedules() {
 			Name: "jobs", Target: "unified_jobs", ReadOnly: true,
 			Filter: func(arg ArgFunc, pid int64) string { return "t.schedule_id = " + arg(pid) },
 		},
-		promptLabelSub("schedule_labels", "schedule_id"),
+		labelSub("schedule_labels", "schedule_id"),
 		groupSub("schedule_instance_groups", "schedule_id", false),
 	}
 	for _, name := range []string{"job_templates", "projects", "inventory_sources", "system_job_templates", "workflow_job_templates"} {

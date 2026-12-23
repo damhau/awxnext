@@ -128,7 +128,7 @@ func TestSavedLabelsAndInstanceGroups(t *testing.T) {
 	}{{"workflow_job_templates", wf, "admin_role"}, {"job_templates", jt, "execute_role"}} {
 		must(t, a.post(fmt.Sprintf("users/%d/roles/", uid), map[string]any{"id": objectRole(t, a, r.res, r.id, r.role)}), 204)
 	}
-	must(t, u.post(fmt.Sprintf("workflow_job_template_nodes/%d/instance_groups/", node), map[string]any{"id": ig2}), 403)
+	must(t, u.post(fmt.Sprintf("workflow_job_template_nodes/%d/instance_groups/", node), map[string]any{"id": ig2}), 400)
 	must(t, a.post(fmt.Sprintf("users/%d/roles/", uid), map[string]any{"id": objectRole(t, a, "instance_groups", ig2, "use_role")}), 204)
 	must(t, u.post(fmt.Sprintf("workflow_job_template_nodes/%d/instance_groups/", node), map[string]any{"id": ig2}), 204)
 	must(t, u.post(fmt.Sprintf("workflow_job_template_nodes/%d/instance_groups/", node), map[string]any{"id": ig2, "disassociate": true}), 204)

@@ -247,6 +247,7 @@ func registerRoles() {
 			},
 			NoCreate:     true,
 			AttachPerm:   "none",
+			ChildPerm:    "view",
 			Associate:    func(c *Ctx, rid, uid int64) error { return assignObjectRole(c, rid, uid, 0, false) },
 			Disassociate: func(c *Ctx, rid, uid int64) error { return assignObjectRole(c, rid, uid, 0, true) },
 		},
@@ -259,6 +260,7 @@ func registerRoles() {
 			},
 			NoCreate:     true,
 			AttachPerm:   "none",
+			ChildPerm:    "view",
 			Associate:    func(c *Ctx, rid, tid int64) error { return assignObjectRole(c, rid, 0, tid, false) },
 			Disassociate: func(c *Ctx, rid, tid int64) error { return assignObjectRole(c, rid, 0, tid, true) },
 		},
@@ -271,6 +273,7 @@ func registerRoles() {
 			Filter:     assignmentPredicate(column),
 			NoCreate:   true,
 			AttachPerm: "none",
+			ChildPerm:  "view",
 			Associate: func(c *Ctx, pid, rid int64) error {
 				if isTeam {
 					return assignObjectRole(c, rid, 0, pid, false)

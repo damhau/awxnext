@@ -468,17 +468,6 @@ func registerNotifications() {
 		go deliver(context.Background(), c.App, nid)
 		api.WriteJSON(w, 202, Obj{"notification": nid})
 	}})
-
-	// Attaching a template to an object needs change on both.
-	for _, res := range api.Resources() {
-		for _, s := range res.SubLists {
-			if strings.HasPrefix(s.Name, "notification_templates_") && s.Associate != nil && s.CanAttach == nil {
-				s.CanAttach = func(c *Ctx, parent Obj, child int64) error {
-					return api.RequirePermID(c, "id", "notification_templates", child, "change")
-				}
-			}
-		}
-	}
 }
 
 // createNotification records a pending notification.

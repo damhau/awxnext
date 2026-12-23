@@ -859,12 +859,14 @@ func (a *App) handleSubList(c *Ctx, w http.ResponseWriter, r *http.Request, res 
 			writeError(w, FieldError("id", "A valid integer is required."))
 			return
 		}
-		disassociate := false
+		change := attachExisting
 		if v, ok := data["disassociate"]; ok {
 			b, err := coerce(c, &Field{Name: "disassociate", Type: TBool}, v)
-			disassociate = err == nil && b == true
+			if err == nil && b == true {
+				change = detach
+			}
 		}
-		if err := a.attach(c, res, parent, s, target, childID, disassociate); err != nil {
+		if err := a.attach(c, res, parent, s, target, childID, change); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -876,7 +878,7 @@ func (a *App) handleSubList(c *Ctx, w http.ResponseWriter, r *http.Request, res 
 			writeError(w, err)
 			return
 		} else if ok {
-			if err := a.attach(c, res, parent, s, target, existing, false); err != nil {
+			if err := a.attach(c, res, parent, s, target, existing, attachExisting); err != nil {
 				writeError(w, err)
 				return
 			}
@@ -909,7 +911,7 @@ func (a *App) handleSubList(c *Ctx, w http.ResponseWriter, r *http.Request, res 
 	}
 	if s.ParentField == "" && s.Associate != nil {
 		cid, _ := ID(obj["id"])
-		if err := a.attach(c, res, parent, s, target, cid, false); err != nil {
+		if err := a.attach(c, res, parent, s, target, cid, attachCreated); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -922,7 +924,17 @@ func (a *App) handleSubList(c *Ctx, w http.ResponseWriter, r *http.Request, res 
 	writeJSON(w, 201, out)
 }
 
-func (a *App) attach(c *Ctx, res *Resource, parent Obj, s *SubList, target *Resource, childID int64, disassociate bool) error {
+type linkChange int
+
+const (
+	attachExisting linkChange = iota
+	// attachCreated links an object the request itself created. Its creator
+	// may see it only once linked, as a user joining their organization.
+	attachCreated
+	detach
+)
+
+func (a *App) attach(c *Ctx, res *Resource, parent Obj, s *SubList, target *Resource, childID int64, change linkChange) error {
 	if err := checkManaged(c, res, parent); err != nil {
 		return err
 	}
@@ -942,21 +954,27 @@ func (a *App) attach(c *Ctx, res *Resource, parent Obj, s *SubList, target *Reso
 	child, err := Get(c, target, childID)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
-			return FieldError("id", fmt.Sprintf("Invalid pk \"%d\" - object does not exist.", childID))
+			return noSuchChild(childID)
 		}
 		return err
 	}
-	// CanAttach validates adding (types, cycles, use permission on the child);
-	// removing only needs change permission on the parent, checked above.
-	if s.CanAttach != nil && !disassociate {
-		if err := s.CanAttach(c, parent, childID); err != nil {
+	// Removing only needs the permission on the parent, checked above.
+	if change == attachExisting {
+		if ok, err := CanView(c, target, childID); err != nil {
+			return err
+		} else if !ok {
+			return noSuchChild(childID)
+		}
+	}
+	if change != detach {
+		if err := checkAttach(c, s, target, parent, child); err != nil {
 			return err
 		}
 	}
 	pid, _ := ID(parent["id"])
 	return c.WithTx(func(c *Ctx) error {
 		op := "associate"
-		if disassociate {
+		if change == detach {
 			op = "disassociate"
 			if s.Disassociate == nil {
 				return BadRequest("Disassociation not allowed.")
@@ -972,6 +990,31 @@ func (a *App) attach(c *Ctx, res *Resource, parent Obj, s *SubList, target *Reso
 		}
 		return RecordVersion(c, res, pid, "update", Obj{s.Name: Obj{op: childID}})
 	})
+}
+
+func noSuchChild(id int64) error {
+	return FieldError("id", fmt.Sprintf("Invalid pk \"%d\" - object does not exist.", id))
+}
+
+// checkAttach checks that the principal may associate child, which they can
+// see, through s.
+func checkAttach(c *Ctx, s *SubList, target *Resource, parent, child Obj) error {
+	perm := s.ChildPerm
+	if perm == "" {
+		perm = "use"
+	}
+	if perm != "view" {
+		if ok, err := HasPerm(c, target, child, perm); err != nil {
+			return err
+		} else if !ok {
+			return ErrForbidden
+		}
+	}
+	if s.CanAttach != nil {
+		id, _ := ID(child["id"])
+		return s.CanAttach(c, parent, id)
+	}
+	return nil
 }
 
 // handleCopy implements /copy/ for copyable resources.

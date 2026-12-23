@@ -110,7 +110,8 @@ type SubList struct {
 	// Associate/Disassociate enable POST {"id": N} and {"id": N, "disassociate": true}.
 	Associate    func(c *Ctx, parentID, childID int64) error
 	Disassociate func(c *Ctx, parentID, childID int64) error
-	// CanAttach is checked before associate/disassociate in addition to change on the parent.
+	// CanAttach validates an association (types, cycles), after the permissions
+	// on the parent and the child. It isn't called to disassociate.
 	CanAttach func(c *Ctx, parent Obj, childID int64) error
 	// NoCreate disables creation of new objects through the sublist.
 	NoCreate bool
@@ -126,6 +127,9 @@ type SubList struct {
 	SkipView bool
 	// AttachPerm is the permission required on the parent to (dis)associate. Defaults to "change".
 	AttachPerm string
+	// ChildPerm is the permission required on the child to associate it, on
+	// top of seeing it: "use" by default, "view" for no more than seeing it.
+	ChildPerm string
 	// BeforeList runs before the sublist is read (e.g. to restore archived job events).
 	BeforeList func(c *Ctx, parentID int64) error
 }

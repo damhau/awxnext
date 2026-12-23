@@ -821,10 +821,10 @@ func TestPromptedLabelsAndGroupsArePermissionChecked(t *testing.T) {
 	must(t, u.post(fmt.Sprintf("workflow_job_templates/%d/launch/", wf), map[string]any{"labels": []int64{ours}}), 201)
 
 	// Labels attached to templates and workflow nodes.
-	must(t, u.post(fmt.Sprintf("job_templates/%d/labels/", jt), map[string]any{"id": theirs}), 403)
+	must(t, u.post(fmt.Sprintf("job_templates/%d/labels/", jt), map[string]any{"id": theirs}), 400)
 	must(t, u.post(fmt.Sprintf("job_templates/%d/labels/", jt), map[string]any{"id": ours}), 204)
 	node := must(t, u.post(fmt.Sprintf("workflow_job_templates/%d/workflow_nodes/", wf), map[string]any{"unified_job_template": jt}), 201).id()
-	must(t, u.post(fmt.Sprintf("workflow_job_template_nodes/%d/labels/", node), map[string]any{"id": theirs}), 403)
+	must(t, u.post(fmt.Sprintf("workflow_job_template_nodes/%d/labels/", node), map[string]any{"id": theirs}), 400)
 	must(t, u.post(fmt.Sprintf("workflow_job_template_nodes/%d/labels/", node), map[string]any{"id": ours}), 204)
 }
 

@@ -438,6 +438,7 @@ func registerInfrastructure() {
 				return fmt.Sprintf("t.id IN (SELECT instance_id FROM instance_group_instances WHERE instance_group_id = %s)", arg(pid))
 			},
 			NoCreate:     true,
+			ChildPerm:    "view",
 			Associate:    func(c *Ctx, pid, iid int64) error { return changeMembership(c, pid, iid, true, false) },
 			Disassociate: func(c *Ctx, pid, iid int64) error { return changeMembership(c, pid, iid, false, false) },
 		},
@@ -572,6 +573,7 @@ func registerInfrastructure() {
 				return fmt.Sprintf("t.id IN (SELECT instance_group_id FROM instance_group_instances WHERE instance_id = %s)", arg(pid))
 			},
 			NoCreate:     true,
+			ChildPerm:    "view",
 			Associate:    func(c *Ctx, pid, gid int64) error { return changeMembership(c, gid, pid, true, true) },
 			Disassociate: func(c *Ctx, pid, gid int64) error { return changeMembership(c, gid, pid, false, true) },
 		},

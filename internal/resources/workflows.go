@@ -374,7 +374,7 @@ func registerWorkflows() {
 	for _, kind := range edgeKinds {
 		kind := kind
 		tn.SubLists = append(tn.SubLists, &SubList{
-			Name: kind + "_nodes", Target: "workflow_job_template_nodes",
+			Name: kind + "_nodes", Target: "workflow_job_template_nodes", ChildPerm: "view",
 			Filter: func(arg ArgFunc, pid int64) string {
 				return fmt.Sprintf("t.id IN (SELECT to_node_id FROM workflow_job_template_node_edges WHERE from_node_id = %s AND kind = %s)", arg(pid), arg(kind))
 			},
@@ -433,7 +433,7 @@ func registerWorkflows() {
 				if len(passwordsNeeded(c, []int64{child})) > 0 {
 					return api.FieldError("credentials", "Saved launch configurations cannot provide passwords needed to start.")
 				}
-				return api.RequirePermID(c, "credentials", "credentials", child, "use")
+				return nil
 			},
 			Associate: func(c *Ctx, pid, cid int64) error {
 				_, err := c.DB().Exec(c, "INSERT INTO workflow_job_template_node_credentials (node_id, credential_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", pid, cid)
@@ -444,7 +444,7 @@ func registerWorkflows() {
 				return err
 			},
 		},
-		promptLabelSub("workflow_job_template_node_labels", "node_id"),
+		labelSub("workflow_job_template_node_labels", "node_id"),
 		groupSub("workflow_job_template_node_instance_groups", "node_id", false),
 	)
 	tn.Actions = []*api.Action{{Name: "create_approval_template", Methods: []string{"POST"}, Handler: handleCreateApprovalTemplate}}

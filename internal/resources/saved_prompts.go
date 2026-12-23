@@ -12,13 +12,6 @@ import (
 // the jobs launched get them when their template prompts for them, and
 // ignore them otherwise.
 
-// promptLabelSub lists, attaches and detaches the labels saved on a schedule or node.
-func promptLabelSub(table, column string) *SubList {
-	s := labelSub(table, column)
-	s.CanAttach = func(c *Ctx, parent Obj, lid int64) error { return canUseLabel(c, lid) }
-	return s
-}
-
 // groupSub lists the ordered instance groups of a schedule or node; unless
 // readOnly, attaching appends one (it must be usable) and detaching removes it.
 func groupSub(table, column string, readOnly bool) *SubList {
@@ -33,9 +26,6 @@ func groupSub(table, column string, readOnly bool) *SubList {
 	}
 	if readOnly {
 		return s
-	}
-	s.CanAttach = func(c *Ctx, parent Obj, gid int64) error {
-		return api.RequirePermID(c, "instance_groups", "instance_groups", gid, "use")
 	}
 	s.Associate = func(c *Ctx, pid, gid int64) error {
 		_, err := c.DB().Exec(c, fmt.Sprintf(`INSERT INTO %[1]s (%[2]s, instance_group_id, position)

@@ -134,17 +134,6 @@ func registerSystemJobs() {
 		{Name: "jobs", Target: "system_jobs", ReadOnly: true, SkipView: true,
 			Filter: func(arg ArgFunc, pid int64) string { return "t.unified_job_template_id = " + arg(pid) }},
 	}, notificationSubs("systemjobtemplate", false, false)...)
-	for _, s := range sjt.SubLists {
-		if s.Associate != nil {
-			s.AttachPerm = "none"
-			s.CanAttach = func(c *Ctx, parent Obj, child int64) error {
-				if !c.User.Superuser {
-					return api.ErrForbidden
-				}
-				return nil
-			}
-		}
-	}
 	sjt.Actions = []*api.Action{{Name: "launch", Methods: []string{"GET", "POST"}, Handler: func(c *Ctx, w http.ResponseWriter, r *http.Request, obj Obj) {
 		if r.Method == "GET" {
 			api.WriteJSON(w, 200, Obj{"ask_variables_on_launch": true, "variables_needed_to_start": []string{}, "survey_enabled": false,

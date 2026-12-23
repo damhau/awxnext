@@ -180,13 +180,14 @@ func launchPolicySub(ct string) *SubList {
 		Filter: func(arg ArgFunc, pid int64) string {
 			return fmt.Sprintf("t.id IN (SELECT launch_policy_id FROM launch_policy_links WHERE content_type = %s AND object_id = %s)", arg(ct), arg(pid))
 		},
-		NoCreate: true,
+		NoCreate:  true,
+		ChildPerm: "change",
 		CanAttach: func(c *Ctx, parent Obj, cid int64) error {
 			var global bool
 			if err := c.DB().QueryRow(c, "SELECT organization_id IS NULL FROM launch_policies WHERE id = $1", cid).Scan(&global); err == nil && global {
 				return api.BadRequest("A global launch policy checks every launch: it isn't attached.")
 			}
-			return allowed(api.HasPermID(c, "launch_policies", cid, "change"))
+			return nil
 		},
 		Associate: func(c *Ctx, pid, cid int64) error {
 			_, err := c.DB().Exec(c, "INSERT INTO launch_policy_links (content_type, object_id, launch_policy_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", ct, pid, cid)

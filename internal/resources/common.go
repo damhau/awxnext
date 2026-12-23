@@ -99,9 +99,10 @@ func roleHolders(roleName, ct string) func(arg ArgFunc, pid int64) string {
 // roleUserSub exposes the users holding a role on the parent object as an associable sublist.
 func roleUserSub(name, roleName, ct string) *SubList {
 	return &SubList{
-		Name:   name,
-		Target: "users",
-		Filter: roleHolders(roleName, ct),
+		Name:      name,
+		Target:    "users",
+		ChildPerm: "view",
+		Filter:    roleHolders(roleName, ct),
 		Associate: func(c *Ctx, pid, uid int64) error {
 			if err := membershipChange(c, ct); err != nil {
 				return err
@@ -143,25 +144,6 @@ func readOnlyChildSub(name, target, column string) *SubList {
 	s := childSub(name, target, column, "")
 	s.ReadOnly = true
 	return s
-}
-
-// m2mSub is an associable many-to-many sublist backed by a join table.
-func m2mSub(name, target, table, parentCol, childCol string) *SubList {
-	return &SubList{
-		Name:   name,
-		Target: target,
-		Filter: func(arg ArgFunc, pid int64) string {
-			return fmt.Sprintf("t.id IN (SELECT %s FROM %s WHERE %s = %s)", childCol, table, parentCol, arg(pid))
-		},
-		Associate: func(c *Ctx, pid, cid int64) error {
-			_, err := c.DB().Exec(c, fmt.Sprintf("INSERT INTO %s (%s, %s) VALUES ($1, $2) ON CONFLICT DO NOTHING", table, parentCol, childCol), pid, cid)
-			return err
-		},
-		Disassociate: func(c *Ctx, pid, cid int64) error {
-			_, err := c.DB().Exec(c, fmt.Sprintf("DELETE FROM %s WHERE %s = $1 AND %s = $2", table, parentCol, childCol), pid, cid)
-			return err
-		},
-	}
 }
 
 // orderedLinkSub is an associable sublist on a (content_type, object_id, <child>, position) link table.
@@ -232,10 +214,8 @@ func notificationSub(ct, ev string) *SubList {
 		Filter: func(arg ArgFunc, pid int64) string {
 			return fmt.Sprintf("t.id IN (SELECT notification_template_id FROM notification_template_links WHERE content_type = %s AND object_id = %s AND event = %s)", arg(ct), arg(pid), arg(ev))
 		},
-		NoCreate: true,
-		CanAttach: func(c *Ctx, parent Obj, cid int64) error {
-			return allowed(api.HasPermID(c, "notification_templates", cid, "change"))
-		},
+		NoCreate:  true,
+		ChildPerm: "change",
 		Associate: func(c *Ctx, pid, cid int64) error {
 			_, err := c.DB().Exec(c, `INSERT INTO notification_template_links (content_type, object_id, notification_template_id, event) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`, ct, pid, cid, ev)
 			return err

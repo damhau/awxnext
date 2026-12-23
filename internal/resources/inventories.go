@@ -283,7 +283,7 @@ func registerInventories() {
 				if k := inventoryKind(c, child); k == "constructed" {
 					return api.BadRequest("A constructed inventory cannot be an input of another constructed inventory.")
 				}
-				return api.RequirePermID(c, "id", "inventories", child, "use")
+				return nil
 			},
 			Associate: func(c *Ctx, pid, cid int64) error {
 				_, err := c.DB().Exec(c, `INSERT INTO inventory_input_inventories (inventory_id, input_inventory_id, position)
@@ -380,6 +380,7 @@ func registerInventories() {
 		View:      hView,
 		CanAdd:    func(c *Ctx, data Obj) error { return checkHostAdd(c, data, hAdd) },
 		CanChange: hChange,
+		Perm:      inventoryPerm,
 		CanDelete: hDel,
 		Summary:   summarizeHosts,
 	})
@@ -389,8 +390,8 @@ func registerInventories() {
 			Filter: func(arg ArgFunc, pid int64) string {
 				return fmt.Sprintf("t.id IN (SELECT group_id FROM group_hosts WHERE host_id = %s)", arg(pid))
 			},
-			CanAttach:  sameInventory("groups"),
-			AttachPerm: "none",
+			CanAttach: sameInventory("groups"),
+			ChildPerm: "view",
 			Associate: func(c *Ctx, hid, gid int64) error {
 				_, err := c.DB().Exec(c, "INSERT INTO group_hosts (group_id, host_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", gid, hid)
 				return err
@@ -451,6 +452,7 @@ func registerInventories() {
 		View:         gView,
 		CanAdd:       gAdd,
 		CanChange:    gChange,
+		Perm:         inventoryPerm,
 		CanDelete:    gDel,
 		BeforeDelete: deleteGroupRecursive,
 	})
@@ -461,7 +463,7 @@ func registerInventories() {
 				return fmt.Sprintf("t.id IN (SELECT child_id FROM group_children WHERE parent_id = %s)", arg(pid))
 			},
 			CreateDefaults: func(c *Ctx, parent Obj) Obj { return Obj{"inventory": parent["inventory"]} },
-			AttachPerm:     "none",
+			ChildPerm:      "view",
 			CanAttach: func(c *Ctx, parent Obj, child int64) error {
 				if err := sameInventory("groups")(c, parent, child); err != nil {
 					return err
@@ -499,8 +501,8 @@ func registerInventories() {
 				err := c.DB().QueryRow(c, "SELECT id FROM hosts WHERE inventory_id = $1 AND name = $2", parent["inventory"], str(data["name"])).Scan(&id)
 				return id, err == nil, nil
 			},
-			CanAttach:  sameInventory("hosts"),
-			AttachPerm: "none",
+			CanAttach: sameInventory("hosts"),
+			ChildPerm: "view",
 			Associate: func(c *Ctx, gid, hid int64) error {
 				_, err := c.DB().Exec(c, "INSERT INTO group_hosts (group_id, host_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", gid, hid)
 				return err
@@ -545,13 +547,15 @@ func checkHostAdd(c *Ctx, data Obj, base func(c *Ctx, data Obj) error) error {
 	return nil
 }
 
+// inventoryPerm gives hosts and groups the permissions of their inventory.
+func inventoryPerm(c *Ctx, obj Obj, perm string) (bool, error) {
+	return api.HasPermID(c, "inventories", inventoryOf(obj), perm)
+}
+
 // sameInventory requires change on the parent's inventory and the attached
 // object to be in that same inventory.
 func sameInventory(table string) func(c *Ctx, parent Obj, child int64) error {
 	return func(c *Ctx, parent Obj, child int64) error {
-		if err := requireInventoryPerm(c, parent["inventory"], "change"); err != nil {
-			return err
-		}
 		var inv int64
 		c.DB().QueryRow(c, "SELECT inventory_id FROM "+table+" WHERE id = $1", child).Scan(&inv)
 		if inv != inventoryOf(parent) {
