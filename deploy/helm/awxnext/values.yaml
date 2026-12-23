@@ -104,13 +104,20 @@ service:
 serviceAccount:
   create: true
   name: ""
+  # Mount the service account's token without the Role below, for example for
+  # Vault's Kubernetes login. Jobs that run on the replicas can read it.
+  mountToken: false
+# Turn this on for container groups without a Kubernetes credential, and for
+# the hub to read collection docs in pods: the Role letting the service account
+# create and delete pods, and its token in the control plane pods. Then run
+# every job in container groups: one that runs on the replicas can read the
+# token, and with it create a pod that reads this release's secrets.
 containerGroups:
-  # The Role letting the service account create and delete job pods.
-  rbac: true
+  rbac: false
 
 # On Kubernetes, the hub reads each collection version's module docs with
 # ansible-doc in a pod of the organization's execution environment, created
-# with the Role above (HUB_COLLECTION_DOCS). ansible-doc runs some of the
+# with the Role above (HUB_COLLECTION_DOCS), so only with containerGroups.rbac. ansible-doc runs some of the
 # collection's code, so this NetworkPolicy lets those pods reach only this
 # release's control pods and DNS. It holds only where the cluster's network
 # plugin enforces NetworkPolicy.

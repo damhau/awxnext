@@ -33,10 +33,20 @@ type KubeCredential struct {
 // the version's ID: the chart's NetworkPolicy selects them by it.
 const DocsPodLabel = "awxnext-collection-docs"
 
-// InCluster says whether this process runs in a Kubernetes pod, whose
-// service account StartPod uses when given no credential.
+// InCluster says whether this process runs in a Kubernetes pod with the token
+// of its service account, which StartPod uses when given no credential.
 func InCluster() bool {
-	return os.Getenv("KUBERNETES_SERVICE_HOST") != ""
+	return os.Getenv("KUBERNETES_SERVICE_HOST") != "" && HasServiceAccountToken()
+}
+
+// HasServiceAccountToken says whether a service account's token is mounted.
+func HasServiceAccountToken() bool {
+	f, err := os.Open(serviceAccountDir + "/token")
+	if err != nil {
+		return false
+	}
+	f.Close()
+	return true
 }
 
 // PodRequest describes a job pod for a container group.
@@ -73,6 +83,9 @@ func newKubeClient(cred *KubeCredential) (*kubeClient, error) {
 			return nil, errors.New("not running in a cluster and the container group has no OpenShift or Kubernetes API Bearer Token credential")
 		}
 		tok, err := os.ReadFile(serviceAccountDir + "/token")
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, errors.New("this pod has no service account token: turn on the chart's containerGroups.rbac, or give the container group an OpenShift or Kubernetes API Bearer Token credential")
+		}
 		if err != nil {
 			return nil, err
 		}

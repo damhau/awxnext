@@ -57,6 +57,17 @@ jobs:
           kind load docker-image awxnext:ci --name awxnext
       - name: install
         run: helm install awxnext deploy/helm/awxnext -f deploy/helm/ci/values.yaml --wait --timeout 10m
+      - name: no Kubernetes token for jobs by default
+        run: |
+          kubectl port-forward svc/awxnext 8054:8052 > /tmp/port-forward-default.log 2>&1 &
+          export AWXNEXT_TEST_KIND_DEFAULT_URL=http://127.0.0.1:8054
+          export AWXNEXT_TEST_KIND_PASSWORD="$(kubectl get secret awxnext-secrets -o jsonpath='{.data.admin-password}' | base64 -d)"
+          go test -count=1 -v -run TestDefaultInstallHasNoToken ./test/kind/
+          pkill -f "kubectl port-forward" || true
+      - name: turn container groups on
+        run: |
+          helm upgrade awxnext deploy/helm/awxnext -f deploy/helm/ci/values.yaml --set containerGroups.rbac=true --wait --timeout 10m
+          kubectl rollout status deployment/awxnext --timeout 5m
       - name: job in a container group
         run: |
           kubectl port-forward svc/awxnext 8052:8052 > /tmp/port-forward.log 2>&1 &
@@ -64,7 +75,7 @@ jobs:
           export AWXNEXT_TEST_KIND_PASSWORD="$(kubectl get secret awxnext-secrets -o jsonpath='{.data.admin-password}' | base64 -d)"
           go test -count=1 -v ./test/kind/
       - name: upgrade
-        run: helm upgrade awxnext deploy/helm/awxnext -f deploy/helm/ci/values.yaml --set replicaCount=2 --wait --timeout 10m
+        run: helm upgrade awxnext deploy/helm/awxnext -f deploy/helm/ci/values.yaml --set containerGroups.rbac=true --set replicaCount=2 --wait --timeout 10m
       - name: job in a container group after the upgrade
         run: |
           pkill -f "kubectl port-forward" || true
@@ -78,7 +89,7 @@ jobs:
         run: |
           kubectl exec deploy/awxnext -- env AWXNEXT_BACKUP_PASSPHRASE=ci-backup awxnext backup -o - > /tmp/awxnext.tar.gz
           helm install awxnext deploy/helm/awxnext -f deploy/helm/ci/values.yaml -n restored --create-namespace \
-            --set replicaCount=0 --wait --timeout 10m
+            --set containerGroups.rbac=true --set replicaCount=0 --wait --timeout 10m
           kubectl -n restored get deployment awxnext -o json | jq '{apiVersion: "v1", kind: "Pod",
               metadata: {name: "awxnext-restore"}, spec: (.spec.template.spec | .restartPolicy = "Never"
               | .containers[0] |= (.command = ["sleep", "infinity"] | del(.args, .readinessProbe, .livenessProbe)))}' |

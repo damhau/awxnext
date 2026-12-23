@@ -296,7 +296,7 @@ func (d *CollectionDocs) place(ctx context.Context, id, org int64, fqcn string) 
 		return &docsPlace{pod: req, cleanup: func() {}, where: "in a pod of the execution environment " + spec.Image}, "", nil
 	}
 	if mode != docsServerUser {
-		return nil, fmt.Sprintf("Node %s runs jobs neither in containers nor as job users, isn't in a Kubernetes cluster, and HUB_COLLECTION_DOCS doesn't let ansible-doc run as the server's user.", d.node), nil
+		return nil, fmt.Sprintf("Node %s runs jobs neither in containers nor as job users, has no Kubernetes service account token (the chart's containerGroups.rbac), and HUB_COLLECTION_DOCS doesn't let ansible-doc run as the server's user.", d.node), nil
 	}
 	tmp, err := os.MkdirTemp("", "awxnext-docs-")
 	if err != nil {
