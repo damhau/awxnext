@@ -1050,6 +1050,31 @@ func checkManaged(c *Ctx, res *Resource, obj Obj) error {
 	return Detail(409, fmt.Sprintf("This %s is managed by %s. Change it at the source.", strings.ToLower(res.Verbose), owner))
 }
 
+// checkMove requires add permission at the destination of an object moving to
+// another organization or folder, whatever the resource's CanChange allows.
+func checkMove(c *Ctx, res *Resource, old, vals, merged Obj) error {
+	if c.User.Superuser || res.ContentType == "" || res.OrgColumn == "id" {
+		return nil
+	}
+	for _, f := range []*Field{res.orgField(), res.folderField()} {
+		if f == nil {
+			continue
+		}
+		if v, ok := vals[f.Name]; !ok || equalValues(old[f.Name], v) {
+			continue
+		}
+		ok, err := CanAddIn(c, res, merged)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrForbidden
+		}
+		return nil
+	}
+	return nil
+}
+
 // Apply writes already-validated changes, enforcing change permission.
 func Apply(c *Ctx, res *Resource, old Obj, vals Obj) (Obj, error) {
 	if err := checkManaged(c, res, old); err != nil {
@@ -1074,26 +1099,9 @@ func Apply(c *Ctx, res *Resource, old Obj, vals Obj) (Obj, error) {
 		if !ok {
 			return nil, ErrForbidden
 		}
-		// Moving to another organization or folder requires add permission at the destination.
-		if !c.User.Superuser && res.ContentType != "" {
-			moved := false
-			for _, f := range []*Field{res.orgField(), res.folderField()} {
-				if f != nil && res.OrgColumn != "id" {
-					if nv, ok := vals[f.Name]; ok && fmt.Sprint(nv) != fmt.Sprint(old[f.Name]) {
-						moved = true
-					}
-				}
-			}
-			if moved {
-				ok, err := CanAddIn(c, res, merged)
-				if err != nil {
-					return nil, err
-				}
-				if !ok {
-					return nil, ErrForbidden
-				}
-			}
-		}
+	}
+	if err := checkMove(c, res, old, vals, merged); err != nil {
+		return nil, err
 	}
 	if err := checkFolder(c, res, merged); err != nil {
 		return nil, err

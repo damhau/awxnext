@@ -605,12 +605,11 @@ func registerInfrastructure() {
 		},
 		CanChange: func(c *Ctx, old, data Obj) error {
 			org, _ := api.ID(old["organization"])
-			ok, err := c.User.HasOrg(c, c.App.DB, "change_organization", org)
-			if err != nil {
+			if err := allowed(c.User.HasOrg(c, c.App.DB, "change_organization", org)); err != nil {
 				return err
 			}
-			if !ok {
-				return api.ErrForbidden
+			if to, _ := api.ID(data["organization"]); to != org {
+				return allowed(c.User.HasOrg(c, c.App.DB, "member_organization", to))
 			}
 			return nil
 		},
