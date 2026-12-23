@@ -24,22 +24,36 @@ func userVisible(c *Ctx, arg ArgFunc) string {
 			OR (a1.content_type = 'team' AND a1.object_id = ANY(%[2]s))))`, me, tm)
 }
 
-// canManageUser: superuser, or admin of an organization the target user belongs to (and the target is not a superuser).
+// canManageUser is AWX's UserAccess.can_admin: superusers manage everyone;
+// an organization admin, the users of their organizations whose every role is
+// inside one. A superuser, a system auditor or the holder of a global role
+// answers to superusers only. Personal credentials, in no organization, don't
+// count: as in AWX, having one doesn't put a user out of their admin's reach.
 func canManageUser(c *Ctx, target Obj) (bool, error) {
 	if c.User.Superuser {
 		return true, nil
 	}
-	if boolv(target["is_superuser"]) {
+	if boolv(target["is_superuser"]) || boolv(target["is_system_auditor"]) {
 		return false, nil
 	}
 	id, _ := api.ID(target["id"])
+	var orgOf strings.Builder
+	seen := map[string]bool{}
+	for _, r := range api.Resources() {
+		if r.ContentType != "" && r.OrgColumn != "" && !seen[r.ContentType] {
+			seen[r.ContentType] = true
+			fmt.Fprintf(&orgOf, " WHEN '%s' THEN (SELECT o.%s FROM %s o WHERE o.id = held.object_id)", r.ContentType, r.OrgColumn, r.Table)
+		}
+	}
 	var ok bool
-	err := c.App.DB.QueryRow(c, `SELECT EXISTS (
-		SELECT 1 FROM role_assignments member
-		WHERE member.user_id = $1 AND member.content_type = 'organization'
-		AND member.object_id IN (
+	err := c.App.DB.QueryRow(c, `WITH mine AS (
 			SELECT ra.object_id FROM role_assignments ra JOIN role_definitions rd ON rd.id = ra.role_definition_id
-			WHERE (ra.user_id = $2 OR ra.team_id = ANY($3)) AND ra.content_type = 'organization' AND 'change_organization' = ANY(rd.permissions)))`,
+			WHERE (ra.user_id = $2 OR ra.team_id = ANY($3)) AND ra.content_type = 'organization' AND 'change_organization' = ANY(rd.permissions)),
+		theirs AS (
+			SELECT held.content_type, CASE held.content_type`+orgOf.String()+` END AS org
+			FROM role_assignments held WHERE held.user_id = $1)
+		SELECT EXISTS (SELECT 1 FROM theirs WHERE content_type = 'organization' AND org IN (SELECT object_id FROM mine))
+			AND NOT EXISTS (SELECT 1 FROM theirs WHERE NOT coalesce(org IN (SELECT object_id FROM mine), content_type = 'credential', false))`,
 		id, c.User.UserID, teams(c)).Scan(&ok)
 	return ok, err
 }
@@ -151,11 +165,7 @@ func registerUsers() {
 				s := str(pw)
 				// "$encrypted$" is what reads return: sending it back keeps the password.
 				if s == "" || s == crypto.Placeholder {
-					if old == nil {
-						delete(data, "password")
-					} else {
-						delete(data, "password")
-					}
+					delete(data, "password")
 					return nil
 				}
 				h, err := auth.HashPassword(s)
@@ -165,6 +175,13 @@ func registerUsers() {
 				data["password"] = h
 			}
 			return nil
+		},
+		AfterUpdate: func(c *Ctx, old, obj Obj) error {
+			if old["password"] == obj["password"] {
+				return nil
+			}
+			id, _ := api.ID(obj["id"])
+			return auth.EndOtherSessions(c, id)
 		},
 		Serialize: func(c *Ctx, o Obj) {
 			o["password"] = "$encrypted$"

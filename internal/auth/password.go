@@ -95,5 +95,9 @@ func EnsureSuperuser(ctx context.Context, app *api.App, username, email, passwor
 	}
 	_, err = app.DB.Exec(ctx, `INSERT INTO users (username, email, password, is_superuser) VALUES ($1, $2, $3, true)
 		ON CONFLICT (username) DO UPDATE SET password = EXCLUDED.password, is_superuser = true, is_active = true`, username, email, hash)
+	if err != nil {
+		return err
+	}
+	_, err = app.DB.Exec(ctx, "DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = $1)", username)
 	return err
 }

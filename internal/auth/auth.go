@@ -421,6 +421,19 @@ func localPath(next string) bool {
 	return true
 }
 
+// EndOtherSessions ends a user's sessions but the request's own, as Django
+// does when a password changes.
+func EndOtherSessions(c *api.Ctx, uid int64) error {
+	current := ""
+	if c.Req != nil {
+		if ck, err := c.Req.Cookie(SessionCookie); err == nil {
+			current = hashToken(ck.Value)
+		}
+	}
+	_, err := c.DB().Exec(c, "DELETE FROM sessions WHERE user_id = $1 AND id <> $2", uid, current)
+	return err
+}
+
 func (a *Auth) logout(c *api.Ctx, w http.ResponseWriter, r *http.Request) {
 	if ck, err := r.Cookie(SessionCookie); err == nil {
 		a.app.DB.Exec(c, "DELETE FROM sessions WHERE id = $1", hashToken(ck.Value))
