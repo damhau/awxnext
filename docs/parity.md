@@ -121,6 +121,7 @@ The audit found four groups of gaps. Three are closed:
 | Inventory script endpoint | Yes | Done | `subset=sliceNofM` gives one slice of the hosts, with AWX's errors |
 | Inventory instance groups, `prevent_instance_group_fallback` | Yes | Done | In the inventory form (roadmap M7-02), the groups in order (reordered in place); on constructed inventories too, whose `constructed_inventories/` serializer now has `prevent_instance_group_fallback` as AWX's does |
 | Inventory copy | Yes | Done | Groups, hosts, memberships and instance groups |
+| Copy permissions (`/copy/`) | Yes | Done | As in AWX, copying takes change on the object and the permission to create one. Credentials, instance groups, labels, inventories and lookups the user can't use are left out, and a workflow node whose template they can't execute is copied without it; `GET` lists them in `*_unable_to_copy`, for every type and not only workflows. |
 | `inventories/N/job_templates/`, `groups/N/job_events/` | Yes | Done | A group's events are those of its hosts |
 | Inventory labels | Yes | Done | `inventories/N/labels/` and `summary_fields.labels`; in the inventory form (roadmap M7-02) |
 | Asynchronous inventory delete | Yes | Done | 202 and `pending_deletion`, then hosts are deleted in batches in the background; a second delete and launches on it are refused, as in AWX |

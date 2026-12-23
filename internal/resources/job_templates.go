@@ -335,18 +335,8 @@ func registerJobTemplates() {
 			return map[string]bool{"edit": edit, "delete": su || p["delete_jobtemplate"], "start": su || p["execute_jobtemplate"],
 				"schedule": su || p["execute_jobtemplate"], "copy": edit}
 		},
-		AfterCopy: func(c *Ctx, src, dst Obj) error {
-			for _, q := range []string{
-				"INSERT INTO unified_job_template_credentials (unified_job_template_id, credential_id) SELECT $2, credential_id FROM unified_job_template_credentials WHERE unified_job_template_id = $1",
-				"INSERT INTO unified_job_template_labels (unified_job_template_id, label_id) SELECT $2, label_id FROM unified_job_template_labels WHERE unified_job_template_id = $1",
-				"UPDATE unified_job_templates SET survey_spec = (SELECT survey_spec FROM unified_job_templates WHERE id = $1) WHERE id = $2",
-				"INSERT INTO instance_group_links (content_type, object_id, instance_group_id, position) SELECT content_type, $2, instance_group_id, position FROM instance_group_links WHERE content_type = 'jobtemplate' AND object_id = $1",
-			} {
-				if _, err := c.DB().Exec(c, q, src["id"], dst["id"]); err != nil {
-					return err
-				}
-			}
-			return nil
+		CopyRelations: func(c *Ctx, src, dst Obj, omitted api.Omitted) error {
+			return copyTemplateLinks(c, "job_templates", src, dst, omitted, "credentials", "labels", "instance_groups")
 		},
 		VersionExtra: func(c *Ctx, obj Obj) (Obj, error) {
 			id, _ := api.ID(obj["id"])

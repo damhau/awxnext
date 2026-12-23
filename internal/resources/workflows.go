@@ -9,7 +9,6 @@ import (
 	"github.com/damhau/awxnext/internal/api"
 	"github.com/damhau/awxnext/internal/jobs"
 	"github.com/damhau/awxnext/internal/rbac"
-	"github.com/jackc/pgx/v5"
 )
 
 var edgeKinds = []string{"success", "failure", "always"}
@@ -252,7 +251,7 @@ func registerWorkflows() {
 			return map[string]bool{"edit": edit, "delete": su || p["delete_workflowjobtemplate"], "start": su || p["execute_workflowjobtemplate"],
 				"schedule": su || p["execute_workflowjobtemplate"], "copy": edit}
 		},
-		AfterCopy: copyWorkflowNodes,
+		CopyRelations: copyWorkflow,
 	})
 	wf.SubLists = append([]*SubList{
 		{Name: "workflow_nodes", Target: "workflow_job_template_nodes", ParentField: "workflow_job_template",
@@ -861,91 +860,6 @@ func decideApproval(c *Ctx, w http.ResponseWriter, r *http.Request, obj Obj, app
 		c.DB().Exec(c, "SELECT pg_notify($1, '')", rulesChannel)
 	}
 	w.WriteHeader(204)
-}
-
-// copyWorkflowNodes copies nodes, edges, credentials, labels and the survey of a workflow template.
-func copyWorkflowNodes(c *Ctx, src, dst Obj) error {
-	srcID, _ := api.ID(src["id"])
-	dstID, _ := api.ID(dst["id"])
-	ids := map[int64]int64{}
-	rows, err := c.DB().Query(c, "SELECT id FROM workflow_job_template_nodes WHERE workflow_job_template_id = $1 ORDER BY id", srcID)
-	if err != nil {
-		return err
-	}
-	var old []int64
-	for rows.Next() {
-		var id int64
-		rows.Scan(&id)
-		old = append(old, id)
-	}
-	rows.Close()
-	for _, id := range old {
-		var nid int64
-		if err := c.DB().QueryRow(c, `INSERT INTO workflow_job_template_nodes (workflow_job_template_id, unified_job_template_id, identifier,
-			all_parents_must_converge, extra_data, inventory_id, execution_environment_id, scm_branch, job_type, job_tags, skip_tags, "limit",
-			diff_mode, verbosity, forks, job_slice_count, timeout, when_expr, loop_expr, loop_var, loop_concurrency)
-			SELECT $2, unified_job_template_id, identifier, all_parents_must_converge, extra_data, inventory_id, execution_environment_id,
-			scm_branch, job_type, job_tags, skip_tags, "limit", diff_mode, verbosity, forks, job_slice_count, timeout,
-			when_expr, loop_expr, loop_var, loop_concurrency
-			FROM workflow_job_template_nodes WHERE id = $1 RETURNING id`, id, dstID).Scan(&nid); err != nil {
-			return err
-		}
-		ids[id] = nid
-		// An approval template belongs to its node: the copy gets its own.
-		var approval int64
-		err := c.DB().QueryRow(c, `INSERT INTO unified_job_templates (type, name, description, timeout, organization_id, status, created_by_id, modified_by_id)
-			SELECT 'workflow_approval_template', u.name, u.description, u.timeout, u.organization_id, 'never updated', $2, $2
-			FROM workflow_job_template_nodes n JOIN unified_job_templates u ON u.id = n.unified_job_template_id
-			WHERE n.id = $1 AND u.type = 'workflow_approval_template' RETURNING id`, id, nullID(c.User.UserID)).Scan(&approval)
-		switch {
-		case err == nil:
-			if _, err := c.DB().Exec(c, "UPDATE workflow_job_template_nodes SET unified_job_template_id = $2 WHERE id = $1", nid, approval); err != nil {
-				return err
-			}
-		case !errors.Is(err, pgx.ErrNoRows):
-			return err
-		}
-		for _, q := range []string{
-			"INSERT INTO workflow_job_template_node_credentials (node_id, credential_id) SELECT $2, credential_id FROM workflow_job_template_node_credentials WHERE node_id = $1",
-			"INSERT INTO workflow_job_template_node_labels (node_id, label_id) SELECT $2, label_id FROM workflow_job_template_node_labels WHERE node_id = $1",
-			"INSERT INTO workflow_job_template_node_instance_groups (node_id, instance_group_id, position) SELECT $2, instance_group_id, position FROM workflow_job_template_node_instance_groups WHERE node_id = $1",
-		} {
-			if _, err := c.DB().Exec(c, q, id, nid); err != nil {
-				return err
-			}
-		}
-	}
-	for from, nfrom := range ids {
-		rows, err := c.DB().Query(c, "SELECT to_node_id, kind FROM workflow_job_template_node_edges WHERE from_node_id = $1", from)
-		if err != nil {
-			return err
-		}
-		type edge struct {
-			to   int64
-			kind string
-		}
-		var edges []edge
-		for rows.Next() {
-			var e edge
-			rows.Scan(&e.to, &e.kind)
-			edges = append(edges, e)
-		}
-		rows.Close()
-		for _, e := range edges {
-			if _, err := c.DB().Exec(c, "INSERT INTO workflow_job_template_node_edges (from_node_id, to_node_id, kind) VALUES ($1, $2, $3)", nfrom, ids[e.to], e.kind); err != nil {
-				return err
-			}
-		}
-	}
-	for _, q := range []string{
-		"INSERT INTO unified_job_template_labels (unified_job_template_id, label_id) SELECT $2, label_id FROM unified_job_template_labels WHERE unified_job_template_id = $1",
-		"UPDATE unified_job_templates SET survey_spec = (SELECT survey_spec FROM unified_job_templates WHERE id = $1) WHERE id = $2",
-	} {
-		if _, err := c.DB().Exec(c, q, srcID, dstID); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func handleCreateApprovalTemplate(c *Ctx, w http.ResponseWriter, r *http.Request, node Obj) {

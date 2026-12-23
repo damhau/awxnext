@@ -996,102 +996,30 @@ func noSuchChild(id int64) error {
 	return FieldError("id", fmt.Sprintf("Invalid pk \"%d\" - object does not exist.", id))
 }
 
+// canUseChild reports whether the principal holds the permission s takes on child.
+func canUseChild(c *Ctx, s *SubList, target *Resource, child Obj) (bool, error) {
+	switch s.ChildPerm {
+	case "view":
+		return true, nil
+	case "":
+		return HasPerm(c, target, child, "use")
+	}
+	return HasPerm(c, target, child, s.ChildPerm)
+}
+
 // checkAttach checks that the principal may associate child, which they can
 // see, through s.
 func checkAttach(c *Ctx, s *SubList, target *Resource, parent, child Obj) error {
-	perm := s.ChildPerm
-	if perm == "" {
-		perm = "use"
-	}
-	if perm != "view" {
-		if ok, err := HasPerm(c, target, child, perm); err != nil {
-			return err
-		} else if !ok {
-			return ErrForbidden
-		}
+	if ok, err := canUseChild(c, s, target, child); err != nil {
+		return err
+	} else if !ok {
+		return ErrForbidden
 	}
 	if s.CanAttach != nil {
 		id, _ := ID(child["id"])
 		return s.CanAttach(c, parent, id)
 	}
 	return nil
-}
-
-// handleCopy implements /copy/ for copyable resources.
-func (a *App) handleCopy(c *Ctx, w http.ResponseWriter, r *http.Request, res *Resource, obj Obj) {
-	switch r.Method {
-	case "GET":
-		ok, err := HasPerm(c, res, obj, "change")
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		writeJSON(w, 200, Obj{"can_copy": ok, "can_copy_without_user_input": ok,
-			"templates_unable_to_copy": []any{}, "credentials_unable_to_copy": []any{}, "inventories_unable_to_copy": []any{}})
-	case "POST":
-		data, err := ReadBody(r)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		name, _ := data["name"].(string)
-		if strings.TrimSpace(name) == "" {
-			writeError(w, FieldError("name", "This field is required."))
-			return
-		}
-		created, err := Copy(c, res, obj, name)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		out, err := SerializeOne(c, res, created)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		writeJSON(w, 201, out)
-	default:
-		writeError(w, Detail(405, fmt.Sprintf("Method %q not allowed.", r.Method)))
-	}
-}
-
-// Copy makes a copy of obj named name, in a transaction: its fields but
-// the read-only ones, its secrets as stored, then AfterCopy.
-func Copy(c *Ctx, res *Resource, obj Obj, name string) (Obj, error) {
-	copyData := Obj{}
-	for _, f := range res.Fields {
-		if f.ReadOnly || f.Type == TSecret {
-			continue
-		}
-		v := obj[f.Name]
-		if t, ok := v.(time.Time); ok {
-			v = FormatTime(t)
-		}
-		copyData[f.Name] = v
-	}
-	copyData["name"] = name
-	var created Obj
-	err := c.WithSealed(obj).WithTx(func(c *Ctx) error {
-		vals, err := Validate(c, res, copyData, true, nil)
-		if err != nil {
-			return err
-		}
-		// Secrets are copied as stored (already encrypted).
-		for _, f := range res.Fields {
-			if f.Type == TSecret {
-				vals[f.Name] = obj[f.Name]
-			}
-		}
-		created, err = Insert(c, res, vals)
-		if err != nil {
-			return err
-		}
-		if res.AfterCopy != nil {
-			return res.AfterCopy(c, obj, created)
-		}
-		return nil
-	})
-	return created, err
 }
 
 func (a *App) handleOptions(c *Ctx, w http.ResponseWriter, r *http.Request) {

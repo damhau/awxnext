@@ -246,8 +246,10 @@ type Resource struct {
 	VersionExtra func(c *Ctx, obj Obj) (Obj, error)
 	// RevertExtra restores relation state captured by VersionExtra.
 	RevertExtra func(c *Ctx, obj Obj, snapshot Obj) error
-	// AfterCopy copies relations (credentials, labels, ...) from src to the new object.
-	AfterCopy func(c *Ctx, src, dst Obj) error
+	// CopyRelations copies to dst the relations of src (credentials, labels,
+	// nodes, ...) the user may use, and adds the others to omitted. Without a
+	// dst it only finds those, for GET /copy/.
+	CopyRelations func(c *Ctx, src, dst Obj, omitted Omitted) error
 
 	fieldMap map[string]*Field
 }

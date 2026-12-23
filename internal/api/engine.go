@@ -857,29 +857,34 @@ func Create(c *Ctx, res *Resource, data Obj, preset Obj) (Obj, error) {
 	return Insert(c, res, vals)
 }
 
-// Insert creates an object from already-validated values, enforcing add permission.
-func Insert(c *Ctx, res *Resource, vals Obj) (Obj, error) {
+// checkAdd checks that the principal may create an object of these values.
+func checkAdd(c *Ctx, res *Resource, vals Obj) error {
 	// The organization may be derived in BeforeSave (job templates take it
 	// from their project); the folder is checked again after it.
 	if of := res.orgField(); of == nil || vals[of.Name] != nil {
 		if err := checkFolder(c, res, vals); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if res.CanAdd != nil {
 		if err := res.CanAdd(c, vals); err != nil {
-			return nil, err
+			return err
 		}
 	} else if !c.User.Superuser {
 		ok, err := CanAddIn(c, res, vals)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if !ok {
-			return nil, ErrForbidden
+			return ErrForbidden
 		}
 	}
-	if err := checkCredentialRefs(c, res, nil, vals); err != nil {
+	return checkCredentialRefs(c, res, nil, vals)
+}
+
+// Insert creates an object from already-validated values, enforcing add permission.
+func Insert(c *Ctx, res *Resource, vals Obj) (Obj, error) {
+	if err := checkAdd(c, res, vals); err != nil {
 		return nil, err
 	}
 	var obj Obj

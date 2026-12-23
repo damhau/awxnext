@@ -233,8 +233,13 @@ func registerInventories() {
 			return nil
 		},
 		Summary: summarizeInventories,
-		AfterCopy: func(c *Ctx, src, dst Obj) error {
-			return copyInventoryContents(c, src["id"], dst["id"])
+		CopyRelations: func(c *Ctx, src, dst Obj, omitted api.Omitted) error {
+			if dst != nil {
+				if err := copyInventoryContents(c, src["id"], dst["id"]); err != nil {
+					return err
+				}
+			}
+			return copyLinks(c, "inventories", src, dst, omitted, "instance_groups")
 		},
 		// As AWX: the inventory is marked pending deletion, the request is
 		// answered 202, and it is deleted in the background (a large
@@ -704,9 +709,7 @@ func copyInventoryContents(c *Ctx, src, dst any) error {
 			return err
 		}
 	}
-	_, err := c.DB().Exec(c, `INSERT INTO instance_group_links (content_type, object_id, instance_group_id, position)
-		SELECT content_type, $2, instance_group_id, position FROM instance_group_links WHERE content_type = 'inventory' AND object_id = $1`, src, dst)
-	return err
+	return nil
 }
 
 // ScriptOptions controls InventoryScript output (AWX /script/ query parameters).

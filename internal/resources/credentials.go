@@ -468,12 +468,7 @@ func registerCredentials() {
 			}
 			return nil
 		},
-		AfterCopy: func(c *Ctx, src, dst Obj) error {
-			_, err := c.DB().Exec(c, `INSERT INTO credential_input_sources (target_credential_id, source_credential_id, input_field_name, metadata, description)
-				SELECT $2, source_credential_id, input_field_name, metadata, description FROM credential_input_sources WHERE target_credential_id = $1`,
-				src["id"], dst["id"])
-			return err
-		},
+		CopyRelations: copyInputSources,
 	})
 	// Virtual owner fields are only meaningful on create: stash them for AfterCreate.
 	prevBefore := creds.BeforeSave
