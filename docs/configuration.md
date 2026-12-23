@@ -29,6 +29,7 @@ by a system administrator, as in AWX.
 
 | Variable | Default | |
 |---|---|---|
+| `AWXNEXT_JOB_PODS` |  | On Kubernetes, true runs every playbook in a pod of its own, as AWX does: this node is a control node, which runs project updates and system jobs only, and the default instance group is a container group. false: this node also runs playbooks, and default holds the nodes. Empty: both stay as they are. The Helm chart sets it from containerGroups.rbac. |
 | `AWXNEXT_PROJECTS_ROOT` | `/var/lib/awxnext/projects` | Project checkouts. |
 | `AWXNEXT_JOBS_ROOT` | `/var/lib/awxnext/jobs` | Job working directories. |
 | `AWXNEXT_CONTAINER_RUNTIME` | `podman` | How jobs run on control nodes: podman or docker (in the execution environment's image), or none (ansible-runner on the PATH). |

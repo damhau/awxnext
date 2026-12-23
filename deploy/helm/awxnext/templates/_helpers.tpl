@@ -61,6 +61,8 @@ http://{{ include "awxnext.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Value
   value: {{ .Values.containerRuntime | quote }}
 - name: AWXNEXT_DEFAULT_EE_IMAGE
   value: {{ .Values.defaultExecutionEnvironment | quote }}
+- name: AWXNEXT_JOB_PODS
+  value: {{ .Values.containerGroups.rbac | quote }}
 - name: AWXNEXT_SHIM_IMAGE
   value: {{ include "awxnext.image" . | quote }}
 - name: AWXNEXT_SERVICE_URL

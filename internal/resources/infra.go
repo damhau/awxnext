@@ -49,11 +49,36 @@ func SeedInfrastructure(ctx context.Context, app *api.App) error {
 	// (register_queue --instance_percent=100).
 	for _, g := range []string{"controlplane", "default"} {
 		if _, err := app.DB.Exec(ctx, `INSERT INTO instance_groups (name, policy_instance_percentage) VALUES ($1, 100)
-			ON CONFLICT (name) DO UPDATE SET policy_instance_percentage = 100`, g); err != nil {
+			ON CONFLICT (name) DO UPDATE SET policy_instance_percentage = 100 WHERE NOT instance_groups.is_container_group`, g); err != nil {
 			return err
 		}
 	}
-	return pgx.BeginFunc(ctx, app.DB, func(tx pgx.Tx) error { return ApplyMembershipPolicies(ctx, tx) })
+	return pgx.BeginFunc(ctx, app.DB, func(tx pgx.Tx) error {
+		if err := setJobPods(ctx, tx, app.Cfg.JobPods); err != nil {
+			return err
+		}
+		return ApplyMembershipPolicies(ctx, tx)
+	})
+}
+
+// setJobPods makes default a container group, as AWX's installer does on
+// Kubernetes, or a group of nodes again (AWXNEXT_JOB_PODS).
+func setJobPods(ctx context.Context, tx pgx.Tx, mode string) error {
+	switch mode {
+	case "":
+		return nil
+	case "false":
+		_, err := tx.Exec(ctx, "UPDATE instance_groups SET is_container_group = false, policy_instance_percentage = 100 WHERE name = 'default' AND is_container_group")
+		return err
+	case "true":
+		if _, err := tx.Exec(ctx, `UPDATE instance_groups SET is_container_group = true, policy_instance_percentage = 0, policy_instance_minimum = 0,
+			policy_instance_list = '[]' WHERE name = 'default'`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM instance_group_instances WHERE instance_group_id = (SELECT id FROM instance_groups WHERE name = 'default')")
+		return err
+	}
+	return fmt.Errorf("AWXNEXT_JOB_PODS must be true or false, not %q", mode)
 }
 
 // installerGroup reports whether a group is one of the two the installer
