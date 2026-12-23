@@ -191,7 +191,7 @@ func jobFields(templateField, templateRef string) []*Field {
 		{Name: "elapsed", Type: api.TFloat, ReadOnly: true, Help: "Elapsed time in seconds that the job ran."},
 		{Name: "job_args", Type: api.TText, ReadOnly: true},
 		{Name: "job_cwd", Type: api.TString, ReadOnly: true},
-		{Name: "job_env", Type: api.TJSON, ReadOnly: true},
+		{Name: "job_env", Type: api.TJSON, ReadOnly: true, NoFilter: true},
 		{Name: "job_explanation", Type: api.TText, ReadOnly: true, Help: "A status field to indicate the state of the job if it wasn't able to run and capture stdout"},
 		{Name: "execution_node", Type: api.TString, ReadOnly: true, Help: "The node the job executed on."},
 		{Name: "controller_node", Type: api.TString, ReadOnly: true, Help: "The instance that managed the execution environment."},
@@ -284,7 +284,7 @@ func registerJobResource(js jobSpec) *Resource {
 			if !c.User.Superuser {
 				o["job_env"] = Obj{}
 			} else if env, ok := o["job_env"].(map[string]any); ok {
-				o["job_env"] = redactEnv(env)
+				o["job_env"] = jobs.RedactEnv(env)
 			}
 			if lb, ok := o["launched_by"].(map[string]any); ok && len(lb) > 0 {
 				o["launched_by"] = lb
@@ -354,19 +354,6 @@ func registerJobResource(js jobSpec) *Resource {
 		{Name: "stdout", Methods: []string{"GET"}, Handler: handleStdout},
 	}
 	return res
-}
-
-func redactEnv(env map[string]any) map[string]any {
-	out := map[string]any{}
-	for k, v := range env {
-		u := strings.ToUpper(k)
-		if strings.Contains(u, "PASSWORD") || strings.Contains(u, "SECRET") || strings.Contains(u, "TOKEN") || strings.Contains(u, "KEY") && !strings.HasSuffix(u, "_KEY_FILE") {
-			out[k] = "**********"
-		} else {
-			out[k] = v
-		}
-	}
-	return out
 }
 
 func jobSummary(c *Ctx, objs []Obj) error {

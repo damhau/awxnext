@@ -257,7 +257,7 @@ func runJob(ctx context.Context, rc *jobs.RunContext) jobs.Result {
 
 	update["job_args"] = "ansible-playbook " + ShellQuote(redactArgs(args)) + " " + playbook
 	update["job_cwd"] = run.Path("project")
-	update["job_env"] = env
+	update["job_env"] = rc.Out.RedactEnv(env)
 
 	// The outputs the template declares, as they are when the job starts.
 	var declared []outputs.Decl

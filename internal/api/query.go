@@ -493,14 +493,14 @@ func (q *query) orderBy(res *Resource, params url.Values) (string, error) {
 		}
 		path := strings.Split(item, "__")
 		f := res.field(path[0])
-		if f == nil || f.NoFilter || f.Type == TSecret {
+		if !f.orderable() {
 			return "", filterErr("cannot order by '%s'", item)
 		}
 		expr := "t." + quoteIdent(f.column())
 		if len(path) == 2 && f.Type == TFK {
 			target := registry[f.Ref]
 			tf := target.field(path[1])
-			if tf == nil {
+			if !tf.orderable() {
 				return "", filterErr("cannot order by '%s'", item)
 			}
 			expr = fmt.Sprintf("(SELECT o.%s FROM %s o WHERE o.id = t.%s)", quoteIdent(tf.column()), target.Table, quoteIdent(f.column()))
@@ -518,6 +518,10 @@ func (q *query) orderBy(res *Resource, params url.Values) (string, error) {
 		parts = append(parts, "t.id ASC")
 	}
 	return " ORDER BY " + strings.Join(parts, ", "), nil
+}
+
+func (f *Field) orderable() bool {
+	return f != nil && !f.NoFilter && !f.WriteOnly && f.Type != TSecret
 }
 
 // LikeEscape escapes LIKE's wildcards in s.

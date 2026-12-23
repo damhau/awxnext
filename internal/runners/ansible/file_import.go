@@ -126,7 +126,7 @@ func ImportFile(ctx context.Context, app *api.App, o FileImport, log io.Writer) 
 		"source": "file", "source_path": src, "overwrite": o.Overwrite, "overwrite_vars": o.OverwriteVars,
 		"enabled_var": o.EnabledVar, "enabled_value": o.EnabledValue, "host_filter": o.HostFilter, "verbosity": o.Verbosity,
 		"launch_type": "manual", "status": "running", "started": time.Now(),
-		"job_args": string(args), "job_cwd": cwd, "job_env": env,
+		"job_args": string(args), "job_cwd": cwd, "job_env": jobs.RedactEnv(env),
 	})
 	if err != nil {
 		return 0, err

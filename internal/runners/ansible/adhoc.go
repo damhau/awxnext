@@ -120,7 +120,7 @@ func runAdHoc(ctx context.Context, rc *jobs.RunContext) jobs.Result {
 	}
 	update["job_args"] = "ansible " + ShellQuote(cmdArgs)
 	update["job_cwd"] = run.Root
-	update["job_env"] = env
+	update["job_env"] = rc.Out.RedactEnv(env)
 
 	oc, err := run.Execute(ctx, app, rc.Out)
 	if err != nil {

@@ -381,6 +381,10 @@ What awxnext masks:
   masked too: an inventory source's credential, a project's SCM credential, the execution
   environment's registry credential and the organization's Galaxy credentials.
 - **Runs:** jobs, ad hoc commands, project updates and inventory updates.
+- **The stored environment** (`job_env`): the values above, every variable whose name contains
+  `PASS`, `SECRET`, `TOKEN` or `KEY` (except `*_KEY_FILE`), and passwords in URLs. The run itself
+  gets the real values. As in AWX, lists can't be filtered on `job_env`; they can't be ordered
+  by it either.
 - **Fields:** each event's stdout, its task and play names, and its event data, keys and values.
 - **Forms:** the value as given; JSON-escaped, as Go writes it and as Python's `json.dumps` does
   by default (`\u00fc` for `ü`); each of those escaped a second time, as a `to_json` inside a

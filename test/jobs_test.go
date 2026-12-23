@@ -1,6 +1,7 @@
 package test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -395,7 +396,7 @@ func TestJobVaultAndCustomCredentials(t *testing.T) {
 	ct := must(t, a.post("credential_types/", map[string]any{"name": uniq("mycloud"), "kind": "cloud",
 		"inputs": map[string]any{"fields": []any{map[string]any{"id": "token", "label": "Token", "secret": true}, map[string]any{"id": "region", "label": "Region"},
 			map[string]any{"id": "zone", "label": "Zone"}}},
-		"injectors": map[string]any{"env": map[string]any{"MYCLOUD_TOKEN": "{{ token if token else 'none' }}", "MYCLOUD_CONFIG": "{{ tower.filename.cfg }}"},
+		"injectors": map[string]any{"env": map[string]any{"MYCLOUD_TOKEN": "{{ token if token else 'none' }}", "MYCLOUD_CONFIG": "{{ tower.filename.cfg }}", "MYCLOUD_LOGIN": "me:{{ token }}", "MYCLOUD_REGION": "{{ region }}"},
 			"file": map[string]any{"template.cfg": "{% set parts = region.split('-') %}{% for p in parts %}{{ p | lower }}{% if not loop.last %}-{% endif %}{% endfor %}{{ zone | default('') }}"}}}), 201).id()
 	cc := must(t, a.post("credentials/", map[string]any{"name": uniq("c"), "organization": f.org, "credential_type": ct,
 		"inputs": map[string]any{"token": "abcdefghij", "region": "EU-west"}}), 201).id()
@@ -408,6 +409,16 @@ func TestJobVaultAndCustomCredentials(t *testing.T) {
 	}
 	if strings.Contains(fmt.Sprint(job.Body["job_env"]), "abcdefghij") {
 		t.Fatal("secret leaked in job_env")
+	}
+	var stored string
+	if err := app.DB.QueryRow(context.Background(), "SELECT job_env::text FROM unified_jobs WHERE id = $1", job.id()).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, "abcdefghij") {
+		t.Fatalf("secret stored in job_env: %s", stored)
+	}
+	if env := job.Body["job_env"].(map[string]any); env["MYCLOUD_REGION"] != "EU-west" {
+		t.Fatalf("job_env lost its other variables: %v", env)
 	}
 }
 
