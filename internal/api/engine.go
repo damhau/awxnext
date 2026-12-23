@@ -295,17 +295,17 @@ func List(c *Ctx, res *Resource, lp ListParams) ([]Obj, int64, error) {
 	if err := q.applyFilters(c, res, lp.Params); err != nil {
 		return nil, 0, err
 	}
-	order, err := q.orderBy(res, lp.Params)
-	if err != nil {
-		return nil, 0, err
-	}
-	if lp.DefaultOrder != "" && lp.Params.Get("order_by") == "" && lp.Params.Get("order") == "" {
-		order = " ORDER BY " + lp.DefaultOrder + ", t.id"
-	}
 	var count int64
 	if !lp.NoCount {
 		if err := c.DB().QueryRow(c, "SELECT count(*) FROM "+res.Table+" t"+q.whereSQL(), q.args...).Scan(&count); err != nil {
 			return nil, 0, translateDBError(res, err)
+		}
+	}
+	order := " ORDER BY " + lp.DefaultOrder + ", t.id"
+	if lp.DefaultOrder == "" || lp.Params.Get("order_by") != "" || lp.Params.Get("order") != "" {
+		var err error
+		if order, err = q.orderBy(res, lp.Params); err != nil {
+			return nil, 0, err
 		}
 	}
 	sql := "SELECT " + selectCols(res) + " FROM " + res.Table + " t" + q.whereSQL() + order

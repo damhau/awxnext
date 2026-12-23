@@ -688,7 +688,7 @@ func (i *imp) inventories() error {
 			"variables": str(r["variables"]), "kind": str(r["kind"]), "host_filter": str(r["host_filter"]),
 			"prevent_instance_group_fallback": boolv(r["prevent_instance_group_fallback"])})
 		if str(r["kind"]) == "smart" {
-			compiled, err := resources.SmartFilterSQL(str(r["host_filter"]), api.SQLLiteral)
+			compiled, err := resources.SmartFilterSQL(nil, str(r["host_filter"]), api.SQLLiteral)
 			if err != nil {
 				i.warn("smart inventory %q: host filter %q not supported (%v); imported as a regular inventory", r["name"], r["host_filter"], err)
 				values["kind"], values["host_filter"] = "", ""

@@ -267,7 +267,7 @@ func registerEventRules() {
 				Choices: labelled(actionLaunch, "Launch a template", actionNotify, "Send a notification", actionPost, "Post an event to another stream",
 					actionLog, "Record a message in the decision log")},
 			{Name: "unified_job_template", Type: api.TFK, Ref: "unified_job_templates", Nullable: true, Help: "The job or workflow template to launch."},
-			{Name: "extra_vars", Type: api.TJSON, Default: Obj{}, Validate: validateRuleVars,
+			{Name: "extra_vars", Type: api.TJSON, NoFilter: true, Default: Obj{}, Validate: validateRuleVars,
 				Help: "The launch's variables: each name and the CEL expression of its value, over event and events."},
 			{Name: "limit", Column: "job_limit", Type: api.TText, MaxLength: rules.MaxLength, Help: "A CEL expression giving the launch's limit."},
 			{Name: "notification_template", Type: api.TFK, Ref: "notification_templates", Nullable: true},

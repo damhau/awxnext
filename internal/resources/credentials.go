@@ -292,7 +292,7 @@ func registerCredentials() {
 		Fields: []*Field{
 			{Name: "organization", Type: api.TFK, Ref: "organizations", Nullable: true, Help: "Inherit permissions from organization roles. If provided on creation, do not give either user or team."},
 			{Name: "credential_type", Type: api.TFK, Ref: "credential_types", Required: true, Help: "Specify the type of credential you want to create. Refer to the documentation for details on each type."},
-			{Name: "inputs", Type: api.TJSON, Default: Obj{}, Help: "Enter inputs using either JSON or YAML syntax. Refer to the documentation for example syntax.", Redact: redactInputs},
+			{Name: "inputs", Type: api.TJSON, NoFilter: true, Default: Obj{}, Help: "Enter inputs using either JSON or YAML syntax. Refer to the documentation for example syntax.", Redact: redactInputs},
 			folderField(),
 			{Name: "managed", Type: api.TBool, ReadOnly: true},
 			{Name: "user", Type: api.TFK, Ref: "users", Virtual: true, WriteOnly: true, Help: "Write-only field used to add a user to the owner role. If provided, do not give either team or organization. Only valid for creation."},

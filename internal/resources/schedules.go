@@ -260,7 +260,7 @@ func registerSchedules() {
 			{Name: "next_run", Type: api.TDateTime, ReadOnly: true, Nullable: true, Help: "The next time that the scheduled action will run."},
 			{Name: "timezone", Type: api.TString, ReadOnly: true, Virtual: true},
 			{Name: "until", Type: api.TString, ReadOnly: true, Virtual: true},
-			{Name: "extra_data", Type: api.TJSON, Default: map[string]any{}, Redact: RedactEncrypted},
+			{Name: "extra_data", Type: api.TJSON, NoFilter: true, Default: map[string]any{}, Redact: RedactEncrypted},
 			{Name: "inventory", Type: api.TFK, Ref: "inventories", Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
 			{Name: "scm_branch", Type: api.TString, Nullable: true},
 			{Name: "job_type", Type: api.TChoice, Nullable: true, Choices: labelled("", "---------", "run", "Run", "check", "Check")},

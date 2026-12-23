@@ -23,7 +23,7 @@ func validateVars(c *Ctx, v any, data Obj) error {
 }
 
 func varsField() *Field {
-	return &Field{Name: "variables", Type: api.TText, Default: "", Validate: validateVars,
+	return &Field{Name: "variables", Type: api.TText, NoFilter: true, Default: "", Validate: validateVars,
 		Help: "Variables in JSON or YAML format. Ansible Vault values are supported (!vault or {\"__ansible_vault\": ...})."}
 }
 
@@ -218,7 +218,7 @@ func registerInventories() {
 				if str(hf) == "" {
 					return api.FieldError("host_filter", "Smart inventories must specify a host_filter.")
 				}
-				compiled, err := SmartFilterSQL(str(hf), api.SQLLiteral)
+				compiled, err := SmartFilterSQL(nil, str(hf), api.SQLLiteral)
 				if err != nil {
 					return api.FieldError("host_filter", "Invalid filter: "+err.Error())
 				}
@@ -365,7 +365,7 @@ func registerInventories() {
 		Ordering: "name",
 		// ?host_filter= takes the smart inventory syntax, as in AWX.
 		ParamFilters: map[string]func(c *Ctx, value string, arg ArgFunc) (string, error){
-			"host_filter": func(c *Ctx, value string, arg ArgFunc) (string, error) { return SmartFilterSQL(value, arg) },
+			"host_filter": func(c *Ctx, value string, arg ArgFunc) (string, error) { return SmartFilterSQL(c, value, arg) },
 		},
 		Fields: []*Field{
 			{Name: "inventory", Type: api.TFK, Ref: "inventories", Required: true},

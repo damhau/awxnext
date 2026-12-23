@@ -23,7 +23,7 @@ var unifiedJobTypes = map[string]string{"job_template": "job", "project": "proje
 // nodePromptFields are the launch prompts saved on workflow nodes.
 func nodePromptFields() []*Field {
 	return []*Field{
-		{Name: "extra_data", Type: api.TJSON, Default: map[string]any{}, Redact: RedactEncrypted},
+		{Name: "extra_data", Type: api.TJSON, NoFilter: true, Default: map[string]any{}, Redact: RedactEncrypted},
 		{Name: "inventory", Type: api.TFK, Ref: "inventories", Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
 		{Name: "scm_branch", Type: api.TString, Nullable: true},
 		{Name: "job_type", Type: api.TChoice, Nullable: true, Choices: labelled("", "---------", "run", "Run", "check", "Check")},
@@ -145,7 +145,7 @@ func registerWorkflows() {
 		"ask_labels_on_launch", "ask_skip_tags_on_launch", "ask_tags_on_launch"}
 	fields := []*Field{
 		{Name: "organization", Type: api.TFK, Ref: "organizations", Nullable: true, Help: "The organization used to determine access to this template."},
-		{Name: "extra_vars", Type: api.TText, Default: "", Validate: validateVars},
+		{Name: "extra_vars", Type: api.TText, NoFilter: true, Default: "", Validate: validateVars},
 		{Name: "survey_enabled", Type: api.TBool, Default: false},
 		{Name: "allow_simultaneous", Type: api.TBool, Default: false},
 		{Name: "inventory", Type: api.TFK, Ref: "inventories", Nullable: true, Help: "Inventory applied as a prompt, assuming job template prompts for inventory"},
@@ -494,7 +494,7 @@ func registerWorkflows() {
 			return ujtPerm(c, ujt, "change")
 		},
 		extra: []*Field{
-			{Name: "extra_vars", Type: api.TText, ReadOnly: true},
+			{Name: "extra_vars", Type: api.TText, NoFilter: true, ReadOnly: true},
 			{Name: "allow_simultaneous", Type: api.TBool, ReadOnly: true},
 			{Name: "job_template", Type: api.TFK, Ref: "job_templates", ReadOnly: true, Nullable: true, Help: "If automatically created for a sliced job run, the job template the workflow job was created from."},
 			{Name: "is_sliced_job", Type: api.TBool, ReadOnly: true},

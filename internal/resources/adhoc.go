@@ -81,7 +81,7 @@ func registerAdHocCommands() {
 			{Name: "module_args", Type: api.TText, Default: "", CreateOnly: true},
 			{Name: "forks", Type: api.TInt, Default: 0, CreateOnly: true, Validate: validForks},
 			{Name: "verbosity", Type: api.TChoice, Default: 0, CreateOnly: true, Choices: verbosityChoices},
-			{Name: "extra_vars", Type: api.TText, Default: "", CreateOnly: true, Validate: validateVars},
+			{Name: "extra_vars", Type: api.TText, NoFilter: true, Default: "", CreateOnly: true, Validate: validateVars},
 			{Name: "become_enabled", Type: api.TBool, Default: false, CreateOnly: true},
 			{Name: "diff_mode", Type: api.TBool, Default: false, CreateOnly: true},
 			{Name: "name", Type: api.TString, ReadOnly: true},

@@ -185,7 +185,7 @@ func registerSystemJobs() {
 		canManage: func(c *Ctx, job Obj) (bool, error) { return c.User.Superuser, nil },
 		extra: []*Field{
 			{Name: "job_type", Type: api.TChoice, ReadOnly: true, Choices: systemJobTypeChoices},
-			{Name: "extra_vars", Type: api.TText, ReadOnly: true},
+			{Name: "extra_vars", Type: api.TText, NoFilter: true, ReadOnly: true},
 		},
 	})
 	registerEventResource("system_job_events", "system_job_event", "system_job", "system_job")

@@ -204,7 +204,7 @@ func validateChoicesFrom(src map[string]any) error {
 		}
 		arg := func(any) string { return "$1" }
 		for k, v := range filter {
-			if _, err := api.FilterSQL(res, arg, k, fmt.Sprint(v)); err != nil {
+			if _, err := api.FilterSQL(nil, res, arg, k, fmt.Sprint(v)); err != nil {
 				return fmt.Errorf("'choices_from' filter %q: %v", k, err)
 			}
 		}

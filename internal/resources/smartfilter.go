@@ -16,7 +16,9 @@ import (
 //	ansible_facts__ansible_all_ipv4_addresses[]="10.0.0.5"
 //
 // Precedence follows AWX: not > and > or. A bare word matches the host name.
-func SmartFilterSQL(filter string, arg ArgFunc) (string, error) {
+// Without a c, for a smart inventory's stored filter, relations aren't
+// limited to what a user can view.
+func SmartFilterSQL(c *Ctx, filter string, arg ArgFunc) (string, error) {
 	toks, err := tokenize(filter)
 	if err != nil {
 		return "", err
@@ -24,7 +26,7 @@ func SmartFilterSQL(filter string, arg ArgFunc) (string, error) {
 	if len(toks) == 0 {
 		return "TRUE", nil
 	}
-	p := &sfParser{toks: toks, arg: arg, hosts: api.Lookup("hosts")}
+	p := &sfParser{c: c, toks: toks, arg: arg, hosts: api.Lookup("hosts")}
 	sql, err := p.or()
 	if err != nil {
 		return "", err
@@ -75,6 +77,7 @@ func tokenize(s string) ([]string, error) {
 }
 
 type sfParser struct {
+	c     *Ctx
 	toks  []string
 	pos   int
 	arg   ArgFunc
@@ -154,13 +157,13 @@ func (p *sfParser) atom() (string, error) {
 	p.pos++
 	key, value, ok := strings.Cut(t, "=")
 	if !ok {
-		return api.FilterSQL(p.hosts, p.arg, "name__icontains", unquote(t))
+		return api.FilterSQL(p.c, p.hosts, p.arg, "name__icontains", unquote(t))
 	}
 	value = unquote(value)
 	if strings.HasPrefix(key, "ansible_facts__") {
 		return p.facts(strings.TrimPrefix(key, "ansible_facts__"), value)
 	}
-	return api.FilterSQL(p.hosts, p.arg, key, value)
+	return api.FilterSQL(p.c, p.hosts, p.arg, key, value)
 }
 
 // facts compiles ansible_facts__a__b[]=v and ansible_facts__a__b__lookup=v.
@@ -174,7 +177,7 @@ func (p *sfParser) facts(path, value string) (string, error) {
 	if contains {
 		return fmt.Sprintf("(t.ansible_facts #> %s::text[]) @> %s::jsonb", p.arg("{"+strings.Join(parts, ",")+"}"), p.arg(api.JSONText([]any{jsonScalar(value)}))), nil
 	}
-	return api.FilterSQL(p.hosts, p.arg, "ansible_facts__"+strings.Join(parts, "__"), value)
+	return api.FilterSQL(p.c, p.hosts, p.arg, "ansible_facts__"+strings.Join(parts, "__"), value)
 }
 
 func unquote(s string) string {

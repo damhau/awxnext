@@ -20,6 +20,24 @@ type query struct {
 	alias int
 	// ext, when set, receives arguments instead of args (filters embedded in another query).
 	ext ArgFunc
+	// c, when set, is whose rows a filter may cross: a relation to an object
+	// the user can't view matches nothing.
+	c *Ctx
+}
+
+// maxFilterHops is how many relations a filter may cross. AWX has no limit;
+// its clients cross three at most.
+const maxFilterHops = 5
+
+// visible restricts the rows of target (under alias) to those the user can view.
+func (q *query) visible(target *Resource, alias string) string {
+	if q.c == nil || q.c.User.Superuser || q.c.User.Auditor {
+		return "TRUE"
+	}
+	if target.View == nil && target.ContentType == "" {
+		return "TRUE"
+	}
+	return fmt.Sprintf("%s.id IN (SELECT t.id FROM %s t WHERE (%s))", alias, target.Table, viewPredicate(q.c, target, q.arg))
 }
 
 func (q *query) arg(v any) string {
@@ -33,18 +51,42 @@ func (q *query) arg(v any) string {
 var filterAliases atomic.Int64
 
 // FilterSQL builds a predicate on res (alias t) for one AWX-style filter
-// expression such as "groups__name__icontains" = "web".
-func FilterSQL(res *Resource, arg ArgFunc, key, value string) (string, error) {
+// expression such as "groups__name__icontains" = "web". It crosses relations
+// to what the user of c can view, or to everything without a c, for a filter
+// that is stored and applied for others.
+func FilterSQL(c *Ctx, res *Resource, arg ArgFunc, key, value string) (string, error) {
 	n := filterAliases.Add(1)
 	// Distinct alias ranges keep nested subqueries unambiguous within one statement.
-	q := &query{ext: arg, alias: int(1000 + (n%100000)*20)}
+	q := &query{c: c, ext: arg, alias: int(1000 + (n%100000)*20)}
 	parts := strings.Split(key, "__")
 	lookup := "exact"
 	if len(parts) > 1 && lookups[parts[len(parts)-1]] {
 		lookup = parts[len(parts)-1]
 		parts = parts[:len(parts)-1]
 	}
+	if err := checkHops(res, parts); err != nil {
+		return "", err
+	}
 	return q.path(res, "t", parts, lookup, value)
+}
+
+func checkHops(res *Resource, parts []string) error {
+	hops := 0
+	for _, name := range parts[:len(parts)-1] {
+		var target string
+		if f := res.field(name); f != nil {
+			target = f.Ref
+		} else if rel, ok := res.Relations[name]; ok {
+			target = rel.Target
+		}
+		if res = registry[target]; res == nil {
+			return nil // a path inside a JSON value, or one that path refuses
+		}
+		if hops++; hops > maxFilterHops {
+			return filterErr("'%s' crosses more than %d relations", strings.Join(parts, "__"), maxFilterHops)
+		}
+	}
+	return nil
 }
 
 func (q *query) nextAlias() string {
@@ -95,6 +137,7 @@ type filterCond struct {
 // filters are applied one by one, each free to match a different row;
 // not__ filters exclude; or__ filters are ORed together.
 func (q *query) applyFilters(c *Ctx, res *Resource, params url.Values) error {
+	q.c = c
 	var ors []string
 	var plain []filterCond
 	keys := make([]string, 0, len(params))
@@ -164,6 +207,9 @@ func (q *query) applyFilters(c *Ctx, res *Resource, params url.Values) error {
 		if len(parts) > 1 && lookups[parts[len(parts)-1]] {
 			lookup = parts[len(parts)-1]
 			parts = parts[:len(parts)-1]
+		}
+		if err := checkHops(res, parts); err != nil {
+			return err
 		}
 		for _, v := range values {
 			if !negate && !isOr && !isChain {
@@ -277,6 +323,7 @@ func (q *query) together(res *Resource, alias string, conds []filterCond) (strin
 			}
 			inside = append(inside, pred)
 		}
+		inside = append(inside, q.visible(target, inner))
 		where := strings.Join(inside, " AND ")
 		if f != nil {
 			preds = append(preds, fmt.Sprintf("%s.%s IN (SELECT %s.id FROM %s %s WHERE %s)", alias, quoteIdent(f.column()), inner, target.Table, inner, where))
@@ -325,7 +372,7 @@ func (q *query) path(res *Resource, alias string, parts []string, lookup, raw st
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("%s IN (SELECT %s.id FROM %s %s WHERE %s)", col, inner, target.Table, inner, pred), nil
+		return fmt.Sprintf("%s IN (SELECT %s.id FROM %s %s WHERE %s AND (%s))", col, inner, target.Table, inner, q.visible(target, inner), pred), nil
 	}
 	if rel, ok := res.Relations[name]; ok {
 		target := registry[rel.Target]
@@ -341,7 +388,7 @@ func (q *query) path(res *Resource, alias string, parts []string, lookup, raw st
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("EXISTS (SELECT 1 FROM %s %s WHERE (%s) AND (%s))", target.Table, inner, rel.Join(alias, inner), pred), nil
+		return fmt.Sprintf("EXISTS (SELECT 1 FROM %s %s WHERE (%s) AND %s AND (%s))", target.Table, inner, rel.Join(alias, inner), q.visible(target, inner), pred), nil
 	}
 	return "", filterErr("cannot filter on '%s'", strings.Join(parts, "__"))
 }
@@ -503,7 +550,7 @@ func (q *query) orderBy(res *Resource, params url.Values) (string, error) {
 			if !tf.orderable() {
 				return "", filterErr("cannot order by '%s'", item)
 			}
-			expr = fmt.Sprintf("(SELECT o.%s FROM %s o WHERE o.id = t.%s)", quoteIdent(tf.column()), target.Table, quoteIdent(f.column()))
+			expr = fmt.Sprintf("(SELECT o.%s FROM %s o WHERE o.id = t.%s AND %s)", quoteIdent(tf.column()), target.Table, quoteIdent(f.column()), q.visible(target, "o"))
 		} else if len(path) > 1 {
 			return "", filterErr("cannot order by '%s'", item)
 		}
