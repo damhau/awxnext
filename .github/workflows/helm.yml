@@ -84,6 +84,7 @@ jobs:
       - name: backup and restore into a new release
         run: |
           kubectl exec deploy/awxnext -- env AWXNEXT_BACKUP_PASSPHRASE=ci-backup awxnext backup -o - > /tmp/awxnext.tar.gz
+          gzip -t /tmp/awxnext.tar.gz
           helm install awxnext deploy/helm/awxnext -f deploy/helm/ci/values.yaml -n restored --create-namespace \
             --set replicaCount=0 --wait --timeout 10m
           kubectl -n restored get deployment awxnext -o json | jq '{apiVersion: "v1", kind: "Pod",

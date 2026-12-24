@@ -143,6 +143,7 @@ The files of manual projects are not in the backup. With Compose:
 
 ```sh
 docker compose exec -T awxnext awxnext backup -o - > awxnext.tar.gz
+gzip -t awxnext.tar.gz                # no output: the file is complete
 ```
 
 ### Encryption keys

@@ -478,6 +478,7 @@ only PostgreSQL started, on a new machine or new volumes:
 
 ```sh
 docker compose exec -T -e AWXNEXT_BACKUP_PASSPHRASE='...' awxnext awxnext backup -o - > awxnext.tar.gz
+gzip -t awxnext.tar.gz                # no output: the file is complete
 
 docker compose up -d postgres         # a new database: no awxnext has started on it
 docker compose run --rm -T -e AWXNEXT_BACKUP_PASSPHRASE='...' awxnext restore - < awxnext.tar.gz
@@ -490,8 +491,21 @@ nothing; then give the release its replicas. A new release has a new master key:
 backup with the escrow (a passphrase), or install with `secretKey.existingSecret` holding the
 backed up install's key. The CI `helm` job runs these commands.
 
+**Check every backup with `gzip -t` before you rely on it**, above all before you delete the
+database it came from. `kubectl exec` can lose the end of a large output and still succeed;
+`gzip -t` then says `unexpected end of file`. If it does, write the backup in the pod and copy
+it, which resumes when it is cut off:
+
+```sh
+pod=$(kubectl -n awxnext get pod -l app.kubernetes.io/component=control -o jsonpath='{.items[0].metadata.name}')
+kubectl -n awxnext exec $pod -- env AWXNEXT_BACKUP_PASSPHRASE='...' awxnext backup -o /tmp/awxnext.tar.gz
+kubectl -n awxnext cp --retries=10 $pod:/tmp/awxnext.tar.gz awxnext.tar.gz
+gzip -t awxnext.tar.gz && kubectl -n awxnext exec $pod -- rm /tmp/awxnext.tar.gz
+```
+
 ```sh
 kubectl -n awxnext exec deploy/awxnext -- env AWXNEXT_BACKUP_PASSPHRASE='...' awxnext backup -o - > awxnext.tar.gz
+gzip -t awxnext.tar.gz                # no output: the file is complete
 
 helm install awxnext oci://ghcr.io/damhau/charts/awxnext -n awxnext --create-namespace --set replicaCount=0
 kubectl -n awxnext get deployment awxnext -o json | jq '{apiVersion: "v1", kind: "Pod",
