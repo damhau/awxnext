@@ -235,7 +235,7 @@ func (cfg *Config) runUnit(ctx context.Context, client *http.Client, url string)
 		return done(-1, "protocol error: expected work spec")
 	}
 	spec := *first.Spec
-	if strings.ContainsAny(spec.Ident, "/\\") || spec.Ident == "" || spec.Ident == ".." {
+	if !validIdent(spec.Ident) {
 		return done(-1, "invalid work ident")
 	}
 	rs := runnerSpec(*cfg, spec)
@@ -439,4 +439,10 @@ func runnerSpec(cfg Config, spec WorkSpec) runnercmd.Spec {
 	return runnercmd.Spec{Runtime: cfg.Runtime, RunnerCommand: cfg.RunnerCommand, Image: spec.Image, Pull: spec.Pull,
 		RegistryHost: spec.RegistryHost, RegistryUser: spec.RegistryUser, RegistryPassword: spec.RegistryPassword, Name: "awxnext_job_" + spec.Ident,
 		KeepaliveSeconds: spec.KeepaliveSeconds, ShowPaths: spec.ShowPaths}
+}
+
+// validIdent says whether ident names a directory inside the work
+// directory, which is removed before and after the work.
+func validIdent(ident string) bool {
+	return ident != "" && ident != "." && ident != ".." && !strings.ContainsAny(ident, "/\\")
 }
