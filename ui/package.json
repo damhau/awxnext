@@ -13,10 +13,10 @@
     "@fontsource/bricolage-grotesque": "5.3.2",
     "@fontsource/jetbrains-mono": "5.3.1",
     "@fontsource/schibsted-grotesk": "5.3.1",
-    "@tanstack/react-query": "5.108.7",
+    "@tanstack/react-query": "5.108.9",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "7.18.7",
+    "react-router": "7.18.8",
     "swagger-ui-dist": "5.36.0",
     "yaml": "2.9.1"
   },
